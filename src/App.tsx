@@ -9,7 +9,7 @@ import { StartScreen } from './components/StartScreen'
 import { Table } from './components/Table'
 import { useGame } from './lib/useGame'
 
-const headerButton = 'tekan flex h-11 items-center gap-2 px-3 font-bold'
+const headerButton = 'tombol flex h-11 items-center gap-2 px-3 font-bold'
 
 export default function App() {
   const { game, muted, fast, saved, dispatch, ...actions } = useGame()
@@ -30,10 +30,9 @@ export default function App() {
 
   return (
     <div className="min-h-dvh overflow-x-clip pb-8">
-      <div className="terpal h-3 border-b-[3px] border-tinta" aria-hidden />
       <header className="mx-auto flex max-w-[100rem] items-center gap-2 px-3 pt-3 sm:px-4">
         {game && (
-          <p className="font-judul text-lg leading-tight font-extrabold">
+          <p className="font-judul text-xl leading-tight font-semibold text-white">
             Ronde {game.round}
             {game.maxRounds !== null && <span className="font-semibold"> dari {game.maxRounds}</span>}
           </p>
@@ -41,15 +40,15 @@ export default function App() {
         <div className="ml-auto flex gap-2">
           {game && (
             <>
-              <button type="button" aria-pressed={fast} aria-label="Mode cepat" className={`${headerButton} ${fast ? 'bg-pandan' : 'bg-white hover:bg-ktp'}`} onClick={actions.toggleFast}>
+              <button type="button" aria-pressed={fast} aria-label="Mode cepat" className={`${headerButton} ${fast ? 'bg-pucuk' : ''}`} onClick={actions.toggleFast}>
                 <FastForward size={18} strokeWidth={2.75} aria-hidden /> <span className="hidden sm:inline">Cepat</span>
               </button>
-              <button type="button" aria-label="Ulang dari awal" className={`${headerButton} bg-white hover:bg-ktp`} onClick={() => setAsking(true)}>
+              <button type="button" aria-label="Ulang dari awal" className={`${headerButton} `} onClick={() => setAsking(true)}>
                 <RotateCcw size={18} strokeWidth={2.75} aria-hidden /> <span className="hidden sm:inline">Ulang</span>
               </button>
             </>
           )}
-          <button type="button" className="tekan grid size-11 place-items-center bg-white hover:bg-ktp" aria-label={muted ? 'Nyalakan suara' : 'Matikan suara'} onClick={actions.toggleMute}>
+          <button type="button" className="tombol grid size-11 place-items-center " aria-label={muted ? 'Nyalakan suara' : 'Matikan suara'} onClick={actions.toggleMute}>
             {muted ? <VolumeX strokeWidth={2.5} aria-hidden /> : <Volume2 strokeWidth={2.5} aria-hidden />}
           </button>
         </div>
@@ -58,14 +57,14 @@ export default function App() {
       {!game ? (
         <main>
           <StartScreen onStart={actions.start} />
-          <div className="mx-auto max-w-5xl px-4"><Rules /></div>
+          <div className="mx-auto max-w-6xl px-4"><Rules /></div>
         </main>
       ) : (
         <main className="mx-auto grid max-w-[100rem] items-start gap-4 px-2 pt-3 sm:px-4 lg:grid-cols-[13.5rem_minmax(0,1fr)_17rem] xl:grid-cols-[15rem_minmax(0,1fr)_20rem]">
           <div className="order-2 lg:order-1"><Players game={game} /></div>
           <div className="order-1 lg:order-2">
             {!saved && (
-              <p role="alert" className="mb-3 border-[3px] border-tinta bg-white px-3 py-2 text-sm font-semibold">
+              <p role="alert" className="mb-3 rounded-2xl bg-white px-3 py-2 text-sm font-semibold">
                 Browser menolak penyimpanan, jadi permainan hilang kalau halaman ditutup.
               </p>
             )}
@@ -75,11 +74,11 @@ export default function App() {
               {tile !== null && <TileInfo game={game} tile={tile} onClose={() => setTile(null)} />}
               {asking && (
                 <div className="kartu-tengah kartu-masuk bg-white" role="alertdialog" aria-label="Ulang dari awal?">
-                  <h2 className="font-judul text-2xl font-extrabold">Ulang dari awal?</h2>
+                  <h2 className="font-judul text-2xl font-bold">Ulang dari awal?</h2>
                   <p className="mt-1">Permainan ini akan dihapus.</p>
                   <div className="mt-4 flex gap-2.5">
-                    <button type="button" className="tekan min-h-11 flex-1 bg-cabai font-extrabold" onClick={actions.restart}>Ya, ulang</button>
-                    <button type="button" autoFocus className="tekan min-h-11 flex-1 bg-white font-extrabold" onClick={() => setAsking(false)}>Lanjut main</button>
+                    <button type="button" className="tombol min-h-11 flex-1 bg-koral font-bold" onClick={actions.restart}>Ya, ulang</button>
+                    <button type="button" autoFocus className="tombol min-h-11 flex-1 bg-white font-bold" onClick={() => setAsking(false)}>Lanjut main</button>
                   </div>
                 </div>
               )}

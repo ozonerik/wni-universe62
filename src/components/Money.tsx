@@ -27,13 +27,13 @@ export function Notes({ amount }: { amount: number }) {
           {Array.from({ length: Math.min(count, 5) }, (_, i) => (
             <span
               key={i}
-              className="absolute inset-0 grid place-items-center border-2 border-tinta font-judul text-sm font-extrabold"
+              className="absolute inset-0 grid place-items-center rounded-xl font-judul text-sm font-bold"
               style={{ background: color, translate: `${i * 4}px ${i * -2}px` }}
             >
               {label}
             </span>
           ))}
-          <span className="absolute -right-2 -bottom-2 z-1 bg-tinta px-1 text-xs font-bold text-white" style={{ translate: `${Math.min(count - 1, 4) * 4}px` }}>
+          <span className="absolute -right-2 -bottom-2 z-1 rounded-full bg-tinta px-1.5 text-xs font-bold text-white" style={{ translate: `${Math.min(count - 1, 4) * 4}px` }}>
             ×{count}
           </span>
         </li>
@@ -60,8 +60,8 @@ export function Balance({ amount, className = '' }: { amount: number; className?
         <span
           key={change.key}
           aria-hidden
-          className={`selisih absolute right-0 bottom-full z-20 border-2 border-tinta px-1.5 text-sm font-extrabold whitespace-nowrap ${
-            change.delta > 0 ? 'bg-pandan' : 'bg-cabai text-white'
+          className={`selisih absolute right-0 bottom-full z-20 rounded-xl px-1.5 text-sm font-bold whitespace-nowrap ${
+            change.delta > 0 ? 'bg-pucuk' : 'bg-koral text-tinta'
           }`}
         >
           {signed(change.delta, rupiah(change.delta))}

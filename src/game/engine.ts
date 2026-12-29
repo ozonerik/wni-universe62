@@ -1,5 +1,5 @@
 import { BEKASI, BOARD, LAPAS, PAWNS, RULES } from '../data/board'
-import { MUSIBAH, TAKDIR } from '../data/cards'
+import { APES, HOKI } from '../data/cards'
 import { rupiah } from '../lib/format'
 import type {
   Action,
@@ -107,24 +107,24 @@ export function canBuild(g: Game, tile: number): boolean {
   return !g.phase.maxed.includes(tile) && current(g).cash >= buildCost(tile, land.level)
 }
 
-const FATE = new Map(TAKDIR.map((card) => [card.id, card]))
-const DISASTER = new Map(MUSIBAH.map((card) => [card.id, card]))
+const FATE = new Map(HOKI.map((card) => [card.id, card]))
+const DISASTER = new Map(APES.map((card) => [card.id, card]))
 
-export function getCard(deck: 'takdir', id: string): FateCard
-export function getCard(deck: 'musibah', id: string): DisasterCard
+export function getCard(deck: 'hoki', id: string): FateCard
+export function getCard(deck: 'apes', id: string): DisasterCard
 export function getCard(deck: DeckId, id: string): FateCard | DisasterCard
 export function getCard(deck: DeckId, id: string) {
-  const card = deck === 'takdir' ? FATE.get(id) : DISASTER.get(id)
+  const card = deck === 'hoki' ? FATE.get(id) : DISASTER.get(id)
   if (!card) throw new Error(`Kartu tidak dikenal: ${deck}/${id}`)
   return card
 }
 
-export const disasterLevel = (die: number) => (die >= 5 ? 'ringan' : die >= 3 ? 'sedang' : 'brutal')
+export const disasterLevel = (die: number) => (die >= 5 ? 'tipis' : die >= 3 ? 'lumayan' : 'total')
 
 /** Hasil kartu setelah dadu, atau null kalau dadunya belum dikocok. */
 export function cardOutcome(deck: DeckId, id: string, die: number | null): Outcome | null {
-  if (deck === 'musibah') return die === null ? null : getCard('musibah', id)[disasterLevel(die)]
-  const card = getCard('takdir', id)
+  if (deck === 'apes') return die === null ? null : getCard('apes', id)[disasterLevel(die)]
+  const card = getCard('hoki', id)
   if (card.effect) return { text: card.text, effect: card.effect }
   if (die === null) return null
   return die % 2 === 0 ? card.even : card.odd
@@ -142,7 +142,7 @@ export function ranking(g: Game): number[] {
 // ───────────── Mulai ─────────────
 
 const deckIds = (deck: DeckId, late: boolean) =>
-  (deck === 'takdir' ? TAKDIR : MUSIBAH).filter((c) => late || !c.late).map((c) => c.id)
+  (deck === 'hoki' ? HOKI : APES).filter((c) => late || !c.late).map((c) => c.id)
 
 export function newGame(seats: Seat[], maxRounds: number | null, rng: Rng): Game {
   const lands: Game['lands'] = {}
@@ -159,7 +159,7 @@ export function newGame(seats: Seat[], maxRounds: number | null, rng: Rng): Game
       pos: 0,
       jail: 0,
       laps: 0,
-      doa: 0,
+      payung: 0,
       ordal: 0,
       alive: true,
       outAt: null,
@@ -173,8 +173,8 @@ export function newGame(seats: Seat[], maxRounds: number | null, rng: Rng): Game
     payday: false,
     phase: { name: 'roll' },
     decks: {
-      takdir: shuffle(deckIds('takdir', false), rng),
-      musibah: shuffle(deckIds('musibah', false), rng),
+      hoki: shuffle(deckIds('hoki', false), rng),
+      apes: shuffle(deckIds('apes', false), rng),
     },
     lateCards: false,
     negara: 0,
@@ -246,12 +246,12 @@ function sendToJail(g: Game) {
   note(g, 'Masuk Lapas.')
 }
 
-/** Selesai dengan satu petak. Dadu kembar ditebus dengan satu kartu Takdir. */
+/** Selesai dengan satu petak. Dadu kembar ditebus dengan satu kartu Hoki. */
 function afterTile(g: Game) {
   if (g.doubles && current(g).jail === 0) {
     g.doubles = false
-    note(g, 'Dadu kembar! Ambil satu kartu Takdir.')
-    return draw(g, 'takdir')
+    note(g, 'Dadu kembar! Ambil satu kartu Hoki.')
+    return draw(g, 'hoki')
   }
   g.phase = { name: 'end' }
 }
@@ -262,8 +262,8 @@ function draw(g: Game, deck: DeckId) {
   if (!g.lateCards && g.players.every((p) => !p.alive || p.laps >= 2)) {
     g.lateCards = true
     g.decks = {
-      takdir: shuffle(deckIds('takdir', true), deckRng),
-      musibah: shuffle(deckIds('musibah', true), deckRng),
+      hoki: shuffle(deckIds('hoki', true), deckRng),
+      apes: shuffle(deckIds('apes', true), deckRng),
     }
     note(g, 'Semua sudah dua putaran. Kartu-kartu kejam ikut dikocok.', null)
   }
@@ -318,8 +318,8 @@ function resolveTile(g: Game) {
       }
       return bill(`Sewa ${tile.name}`, `Tanah ini milik ${host.name}. ${tile.blurb}`, rent, owner)
     }
-    case 'takdir':
-    case 'musibah':
+    case 'hoki':
+    case 'apes':
       return draw(g, tile.kind)
     case 'pengadilan':
       g.phase = { name: 'court', die: null }
@@ -365,7 +365,7 @@ function applyEffect(g: Game, effect: Effect, title: string) {
 
   if (effect.item) {
     p[effect.item] += 1
-    note(g, `Menyimpan kartu ${effect.item === 'doa' ? 'Doa Ibu' : 'Orang Dalam'}.`)
+    note(g, `Menyimpan kartu ${effect.item === 'payung' ? 'Payung Ibu' : 'Orang Dalam'}.`)
   }
   if (effect.seize && mine.length > 0) {
     const tile = effect.seize === 'termurah' ? mine[0] : mine[mine.length - 1]
@@ -510,10 +510,10 @@ function run(g: Game, action: Action, rng: Rng): boolean {
       } else return false
       p.ordal -= 1
       return true
-    case 'useDoa':
-      if (phase.name !== 'card' || phase.deck !== 'musibah' || phase.die !== null || p.doa < 1) return false
-      p.doa -= 1
-      note(g, `Doa Ibu menolak "${getCard('musibah', phase.id).title}".`)
+    case 'usePayung':
+      if (phase.name !== 'card' || phase.deck !== 'apes' || phase.die !== null || p.payung < 1) return false
+      p.payung -= 1
+      note(g, `Payung Ibu menolak "${getCard('apes', phase.id).title}".`)
       afterTile(g)
       return true
     case 'build': {
@@ -570,14 +570,14 @@ function run(g: Game, action: Action, rng: Rng): boolean {
     case 'courtOk': {
       if (phase.name !== 'court' || phase.die === null) return false
       const verdict = disasterLevel(phase.die)
-      if (verdict === 'ringan') {
+      if (verdict === 'tipis') {
         p.cash += RULES.courtWin
         note(g, `Menang sidang, dapat ganti rugi ${rupiah(RULES.courtWin)}.`)
         afterTile(g)
         return true
       }
       sendToJail(g)
-      if (verdict === 'brutal') applyEffect(g, { halfCash: true }, 'Sidang')
+      if (verdict === 'total') applyEffect(g, { halfCash: true }, 'Sidang')
       else charge(g, RULES.courtFine, 'negara', 'Denda sidang')
       return true
     }

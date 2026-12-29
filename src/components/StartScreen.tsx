@@ -2,6 +2,7 @@ import { ArrowRight, Bot, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { PAWNS } from '../data/board'
 import type { PawnId, Seat } from '../game/types'
+import { Archipelago } from './Archipelago'
 import { Pawn } from './Pawn'
 
 const PAWN_IDS = Object.keys(PAWNS) as PawnId[]
@@ -10,7 +11,7 @@ const LENGTHS = [
   { rounds: 30, label: 'Sedang', note: '30 ronde' },
   { rounds: null, label: 'Sampai habis', note: 'Tersisa satu' },
 ]
-const option = 'tekan flex cursor-pointer flex-col items-center justify-center bg-white px-2 py-2 text-center font-bold has-checked:bg-ktp has-focus-visible:outline-4 has-focus-visible:outline-offset-2 has-focus-visible:outline-terpal'
+const option = 'tombol flex cursor-pointer flex-col items-center justify-center bg-white px-2 py-2 text-center font-bold has-checked:bg-laut has-checked:text-white has-focus-visible:outline-4 has-focus-visible:outline-offset-2 has-focus-visible:outline-koral'
 
 export function StartScreen({ onStart }: { onStart: (seats: Seat[], maxRounds: number | null) => void }) {
   const [count, setCount] = useState(4)
@@ -31,32 +32,32 @@ export function StartScreen({ onStart }: { onStart: (seats: Seat[], maxRounds: n
 
   return (
     <form
-      className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-8 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12 lg:py-12"
+      className="mx-auto grid max-w-6xl items-start grid-cols-[minmax(0,1fr)] gap-8 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-12 lg:py-10"
       onSubmit={(e) => {
         e.preventDefault()
         onStart(seats.slice(0, count), rounds)
       }}
     >
-      <div>
-        <h1 className="font-judul text-6xl leading-[0.88] font-extrabold tracking-tight sm:text-7xl lg:text-8xl">
-          WNI
-          <br />
-          Universe
-          <br />
-          <span className="kotak mt-3 inline-block -rotate-2 bg-cabai px-4 pt-1 pb-3 text-white">+62</span>
+      <div className="text-white lg:sticky lg:top-10">
+        <h1 className="font-judul text-6xl leading-[0.95] font-semibold sm:text-7xl">
+          WNI Universe{' '}
+          <span className="inline-block rounded-full bg-koral px-5 pb-1 text-tinta">+62</span>
         </h1>
-        <p className="mt-7 max-w-md text-lg font-medium">
-          Kocok dadu, beli tanah dari Aceh sampai Jayapura, bangun rumah saat gajian, dan hindari pungli, sidang, serta
-          Lapas. Yang bertahan paling lama menang. Negara selalu untung.
+        <p className="mt-5 max-w-md text-lg">
+          Kocok dadu, beli tanah dari Aceh sampai Jayapura, dan bangun rumah saat gajian. Kadang hoki, lebih sering
+          apes. Yang bertahan paling lama jadi juragan Nusantara.
         </p>
-        <div className="mt-6 flex max-w-md items-end justify-between gap-1" aria-hidden>
-          {PAWN_IDS.map((id) => (
-            <Pawn key={id} id={id} className="w-1/6 max-w-16" />
-          ))}
+        <div className="relative mt-6 pb-16 sm:pb-20">
+          <Archipelago className="w-full" />
+          <div className="absolute inset-x-0 bottom-0 flex justify-around">
+            {PAWN_IDS.map((id) => (
+              <Pawn key={id} id={id} className="w-[11%]" />
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="kotak bg-white p-4 sm:p-6">
+      <div className="panel bg-white p-4 sm:p-6">
         <fieldset>
           <legend className="font-judul text-lg font-bold">Jumlah pemain</legend>
           <div className="mt-2 grid grid-cols-4 gap-2.5">
@@ -72,7 +73,7 @@ export function StartScreen({ onStart }: { onStart: (seats: Seat[], maxRounds: n
         <ul className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-2.5">
           {seats.slice(0, count).map((seat, i) => (
             <li key={i} className="flex items-stretch gap-2">
-              <button type="button" onClick={() => nextPawn(i)} aria-label={`Ganti pion pemain ${i + 1}, sekarang ${PAWNS[seat.pawn].name}`} className="tekan grid w-12 shrink-0 place-items-center py-0.5" style={{ background: `color-mix(in srgb, ${PAWNS[seat.pawn].color} 45%, white)` }}>
+              <button type="button" onClick={() => nextPawn(i)} aria-label={`Ganti pion pemain ${i + 1}, sekarang ${PAWNS[seat.pawn].name}`} className="tombol grid w-12 shrink-0 place-items-center py-0.5" style={{ background: `color-mix(in srgb, ${PAWNS[seat.pawn].color} 45%, white)` }}>
                 <Pawn id={seat.pawn} className="h-10" />
               </button>
               <input
@@ -82,9 +83,9 @@ export function StartScreen({ onStart }: { onStart: (seats: Seat[], maxRounds: n
                 autoComplete="off"
                 aria-label={`Nama pemain ${i + 1}`}
                 placeholder={PAWNS[seat.pawn].name}
-                className="w-full min-w-0 flex-1 border-[3px] border-tinta bg-white px-3 font-semibold placeholder:text-tinta/65"
+                className="w-full min-w-0 flex-1 rounded-2xl bg-buih px-4 font-semibold placeholder:text-tinta/65"
               />
-              <button type="button" onClick={() => edit(i, { bot: !seat.bot })} aria-label={`Pemain ${i + 1}: ${seat.bot ? 'komputer' : 'orang'}. Tekan untuk mengganti.`} className={`tekan flex w-26 shrink-0 items-center justify-center gap-1.5 text-sm font-bold ${seat.bot ? 'bg-white' : 'bg-pandan'}`}>
+              <button type="button" onClick={() => edit(i, { bot: !seat.bot })} aria-label={`Pemain ${i + 1}: ${seat.bot ? 'komputer' : 'orang'}. Tekan untuk mengganti.`} className={`tombol flex w-26 shrink-0 items-center justify-center gap-1.5 text-sm font-bold ${seat.bot ? 'bg-white' : 'bg-pucuk'}`}>
                 {seat.bot ? <Bot size={18} strokeWidth={2.5} aria-hidden /> : <UserRound size={18} strokeWidth={2.5} aria-hidden />}
                 {seat.bot ? 'Komputer' : 'Orang'}
               </button>
@@ -106,7 +107,7 @@ export function StartScreen({ onStart }: { onStart: (seats: Seat[], maxRounds: n
           </div>
         </fieldset>
 
-        <button type="submit" className="tekan mt-6 flex w-full items-center justify-center gap-2 bg-pandan px-5 py-3.5 font-judul text-xl font-extrabold hover:bg-kunyit">
+        <button type="submit" className="tombol mt-6 flex w-full items-center justify-center gap-2 tombol-utama px-5 py-3.5 font-judul text-xl font-semibold">
           Mulai main <ArrowRight strokeWidth={3} aria-hidden />
         </button>
       </div>

@@ -50,7 +50,7 @@ export function Die({ value, rollKey }: { value: number; rollKey: string | numbe
         {FACES.map(([face, turn]) => (
           <span key={face} className="dadu-sisi" style={{ transform: `${turn} translateZ(calc(var(--dadu) / 2))` }}>
             {Array.from({ length: 9 }, (_, i) => (
-              <i key={i} className={PIPS[face].includes(i) ? (face === 1 ? 'titik bg-cabai' : 'titik bg-tinta') : ''} />
+              <i key={i} className={PIPS[face].includes(i) ? (face === 1 ? 'titik bg-koral' : 'titik bg-laut') : ''} />
             ))}
           </span>
         ))}

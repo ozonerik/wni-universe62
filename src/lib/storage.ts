@@ -24,11 +24,22 @@ function write(key: string, value: string | null): boolean {
   }
 }
 
+/** Simpanan sebelum kartu berganti nama memakai kunci takdir, musibah, dan doa. */
+function upgrade(raw: string): string {
+  return raw
+    .replaceAll('"takdir"', '"hoki"')
+    .replaceAll('"musibah"', '"apes"')
+    .replaceAll('"doa":', '"payung":')
+    .replaceAll('"doa-', '"payung-')
+    .replaceAll('"etilang"', '"motor-lama"')
+    .replaceAll('"macet"', '"palang"')
+}
+
 export function loadGame(): Game | null {
   const raw = read(SAVE_KEY)
   if (!raw) return null
   try {
-    const game = JSON.parse(raw) as Game
+    const game = JSON.parse(upgrade(raw)) as Game
     const valid =
       game?.version === 1 &&
       Array.isArray(game.log) &&

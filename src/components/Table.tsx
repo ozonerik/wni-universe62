@@ -1,4 +1,4 @@
-import { Dices, House, Phone, ShieldCheck, Skull, Sparkles } from 'lucide-react'
+import { Clover, CloudLightning, Dices, House, Phone, Umbrella, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { BOARD, GROUPS, RULES } from '../data/board'
 import { LEVELS } from '../data/cards'
@@ -17,6 +17,7 @@ import {
 } from '../game/engine'
 import type { Action, DeckId, Game } from '../game/types'
 import { rupiah } from '../lib/format'
+import { Archipelago } from './Archipelago'
 import { Certificate } from './Certificate'
 import { Die } from './Dice'
 import { Pawn } from './Pawn'
@@ -39,8 +40,8 @@ function Btn({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`tekan flex min-h-11 flex-1 items-center justify-center gap-2 px-2 py-1.5 text-base leading-tight font-extrabold sm:px-3 disabled:border-dashed disabled:bg-neutral-100 disabled:text-tinta/60 disabled:shadow-none ${
-        main ? 'bg-pandan hover:bg-kunyit' : 'bg-white hover:bg-ktp'
+      className={`tombol flex min-h-11 flex-1 items-center justify-center gap-2 px-2 py-1.5 text-base leading-tight font-bold sm:px-3  ${
+        main ? 'tombol-utama' : ''
       }`}
     >
       {children}
@@ -48,18 +49,18 @@ function Btn({
   )
 }
 
-const DECKS: Record<DeckId, { name: string; className: string; Icon: typeof Skull }> = {
-  takdir: { name: 'Takdir', className: 'bg-kunyit', Icon: Sparkles },
-  musibah: { name: 'Musibah', className: 'bg-tinta text-white', Icon: Skull },
+const DECKS: Record<DeckId, { name: string; className: string; Icon: LucideIcon }> = {
+  hoki: { name: 'Hoki', className: 'bg-[#1f9d77] text-white', Icon: Clover },
+  apes: { name: 'Apes', className: 'bg-senja text-white', Icon: CloudLightning },
 }
 
 function Deck({ deck }: { deck: DeckId }) {
   const { name, className, Icon } = DECKS[deck]
   return (
     <div className="tumpukan" aria-hidden>
-      <div className={`grid size-full place-items-center content-center gap-1 border-2 border-tinta ${className}`}>
+      <div className={`grid size-full place-items-center content-center gap-1 rounded-xl ${className}`}>
         <Icon className="size-[2.6em]" strokeWidth={2} />
-        <span className="font-judul text-[1.2em] font-extrabold">{name}</span>
+        <span className="font-judul text-[1.2em] font-bold">{name}</span>
       </div>
     </div>
   )
@@ -72,20 +73,20 @@ function CardFace({ game, dispatch }: Props) {
   const outcome = cardOutcome(phase.deck, phase.id, phase.die)
   const { name, className, Icon } = DECKS[phase.deck]
   const p = current(game)
-  const level = phase.deck === 'musibah' && phase.die !== null ? disasterLevel(phase.die) : null
+  const level = phase.deck === 'apes' && phase.die !== null ? disasterLevel(phase.die) : null
 
   return (
     <>
-      <p className={`-mx-3 -mt-3 flex items-center justify-center gap-2 border-b-[3px] border-tinta py-1.5 font-judul font-extrabold sm:-mx-4 sm:-mt-4 ${className}`}>
+      <p className={`-mx-4 -mt-4 flex items-center justify-center gap-2 py-1.5 font-judul font-bold ${className}`}>
         <Icon size={18} strokeWidth={2.5} aria-hidden /> Kartu {name} untuk {p.name}
       </p>
-      <h2 className="mt-3 font-judul text-2xl leading-tight font-extrabold text-balance">{card.title}</h2>
+      <h2 className="mt-3 font-judul text-2xl leading-tight font-bold text-balance">{card.title}</h2>
       <p className="mt-1.5 text-sm sm:text-base">{card.text}</p>
       {phase.die !== null ? (
-        <div className="mt-3 flex items-center gap-4 border-2 border-tinta bg-kunyit/40 p-2.5">
+        <div className="mt-3 flex items-center gap-4 rounded-xl bg-langit/50 p-2.5">
           <span className="[--dadu:2.5rem]"><Die value={phase.die} rollKey={phase.die} /></span>
           <div className="min-w-0">
-            <p className="font-judul font-extrabold">
+            <p className="font-judul font-bold">
               {level ? LEVELS[level] : phase.die % 2 === 0 ? 'Genap, untung' : 'Ganjil, buntung'}
             </p>
             <p className="text-sm">{outcome?.text}</p>
@@ -94,7 +95,7 @@ function CardFace({ game, dispatch }: Props) {
       ) : (
         !outcome && (
           <p className="mt-2 text-sm font-bold">
-            {phase.deck === 'musibah' ? 'Dadu 5-6 ringan, 3-4 sedang, 1-2 brutal.' : 'Dadu genap untung, ganjil buntung.'}
+            {phase.deck === 'apes' ? 'Dadu 5-6 tipis, 3-4 lumayan, 1-2 total.' : 'Dadu genap untung, ganjil buntung.'}
           </p>
         )
       )}
@@ -109,9 +110,9 @@ function CardFace({ game, dispatch }: Props) {
               <Btn main onClick={() => dispatch({ type: 'cardRoll' })}>
                 <Dices size={20} strokeWidth={2.5} aria-hidden /> <span className="whitespace-nowrap">Kocok dadu</span>
               </Btn>
-              {phase.deck === 'musibah' && p.doa > 0 && (
-                <Btn onClick={() => dispatch({ type: 'useDoa' })}>
-                  <ShieldCheck size={20} strokeWidth={2.5} aria-hidden /> Doa Ibu
+              {phase.deck === 'apes' && p.payung > 0 && (
+                <Btn onClick={() => dispatch({ type: 'usePayung' })}>
+                  <Umbrella size={20} strokeWidth={2.5} aria-hidden /> Payung Ibu
                 </Btn>
               )}
             </>
@@ -129,7 +130,7 @@ function Court({ game, dispatch }: Props) {
   const verdict = phase.die === null ? null : disasterLevel(phase.die)
   return (
     <>
-      <h2 className="font-judul text-2xl font-extrabold">Sidang dimulai</h2>
+      <h2 className="font-judul text-2xl font-bold">Sidang dimulai</h2>
       {verdict === null ? (
         <ul className="mt-2 space-y-1 text-sm sm:text-base">
           <li><b>5-6</b> bebas, dapat ganti rugi {rupiah(RULES.courtWin)}</li>
@@ -139,8 +140,8 @@ function Court({ game, dispatch }: Props) {
       ) : (
         <div className="mt-3 flex items-center gap-4">
           <span className="[--dadu:2.75rem]"><Die value={phase.die!} rollKey={phase.die!} /></span>
-          <p className={`stempel -rotate-3 border-4 px-3 py-0.5 font-judul text-xl font-extrabold ${verdict === 'ringan' ? 'border-green-700 text-green-700' : 'border-red-700 text-red-700'}`}>
-            {verdict === 'ringan' ? 'BEBAS' : verdict === 'sedang' ? 'BERSALAH' : 'SANGAT BERSALAH'}
+          <p className={`stempel rounded-full px-4 py-1 font-judul text-xl font-bold ${verdict === 'tipis' ? 'bg-pucuk' : 'bg-senja text-white'}`}>
+            {verdict === 'tipis' ? 'Bebas' : verdict === 'lumayan' ? 'Bersalah' : 'Sangat bersalah'}
           </p>
         </div>
       )}
@@ -169,8 +170,8 @@ function Court({ game, dispatch }: Props) {
 function LandRow({ game, tile, children }: { game: Game; tile: number; children: ReactNode }) {
   const { level } = game.lands[tile]
   return (
-    <li className="flex items-center gap-2 border-2 border-tinta bg-white pr-1.5">
-      <span className="h-11 w-3 shrink-0 border-r-2 border-tinta" style={{ background: GROUPS[landAt(tile).group].color }} />
+    <li className="flex items-center gap-2 overflow-hidden rounded-xl bg-white pr-1.5">
+      <span className="h-12 w-2.5 shrink-0" style={{ background: GROUPS[landAt(tile).group].color }} />
       <span className="min-w-0 flex-1 text-sm leading-tight font-bold">
         {landAt(tile).name}
         <span className="block text-xs font-semibold">
@@ -184,7 +185,7 @@ function LandRow({ game, tile, children }: { game: Game; tile: number; children:
 }
 
 const smallBtn =
-  'min-h-9 shrink-0 border-2 border-tinta bg-pandan px-2 text-sm font-extrabold tabular-nums hover:bg-kunyit disabled:border-dashed disabled:bg-neutral-100 disabled:text-tinta/60'
+  'min-h-9 shrink-0 rounded-full bg-tinta px-3 text-sm font-bold text-white tabular-nums hover:bg-laut disabled:bg-buih disabled:text-tinta/70'
 
 /** Isi kartu di tengah papan untuk fase yang butuh perhatian pemain. Null kalau cukup tombol dadu. */
 function dialog({ game, dispatch }: Props): { className: string; body: ReactNode } | null {
@@ -196,7 +197,7 @@ function dialog({ game, dispatch }: Props): { className: string; body: ReactNode
     case 'card':
       return { className: 'bg-white', body: <CardFace game={game} dispatch={dispatch} /> }
     case 'court':
-      return { className: 'bg-ktp', body: <Court game={game} dispatch={dispatch} /> }
+      return { className: 'bg-langit', body: <Court game={game} dispatch={dispatch} /> }
     case 'buy': {
       const { price } = landAt(p.pos)
       return {
@@ -221,9 +222,9 @@ function dialog({ game, dispatch }: Props): { className: string; body: ReactNode
         className: 'bg-white',
         body: (
           <>
-            <h2 className="font-judul text-2xl leading-tight font-extrabold">{phase.title}</h2>
+            <h2 className="font-judul text-2xl leading-tight font-bold">{phase.title}</h2>
             <p className="mt-1.5 text-sm sm:text-base">{phase.text}</p>
-            <p className="mt-2 font-judul text-3xl font-extrabold tabular-nums">{rupiah(phase.amount)}</p>
+            <p className="mt-2 font-judul text-3xl font-bold tabular-nums">{rupiah(phase.amount)}</p>
             {!p.bot && (
               <div className="mt-3 flex">
                 <Btn main onClick={() => dispatch({ type: 'pay' })}>
@@ -239,7 +240,7 @@ function dialog({ game, dispatch }: Props): { className: string; body: ReactNode
         className: 'bg-white',
         body: (
           <>
-            <h2 className="font-judul text-2xl font-extrabold">Masuk tol?</h2>
+            <h2 className="font-judul text-2xl font-bold">Masuk tol?</h2>
             <p className="mt-1 text-sm sm:text-base">Bayar {rupiah(RULES.toll)} dan keluar di gerbang lain.</p>
             {!p.bot && (
               <div className="mt-3 grid gap-2.5">
@@ -256,10 +257,10 @@ function dialog({ game, dispatch }: Props): { className: string; body: ReactNode
       }
     case 'build':
       return {
-        className: 'bg-kunyit',
+        className: 'bg-buih',
         body: (
           <>
-            <h2 className="flex items-center gap-2 font-judul text-2xl font-extrabold">
+            <h2 className="flex items-center gap-2 font-judul text-2xl font-bold">
               <House strokeWidth={2.5} aria-hidden /> Gajian, mau bangun?
             </h2>
             <p className="mt-1 text-sm">
@@ -290,10 +291,10 @@ function dialog({ game, dispatch }: Props): { className: string; body: ReactNode
       }
     case 'debt':
       return {
-        className: 'bg-cabai',
+        className: 'bg-[#ffe0d9]',
         body: (
           <>
-            <h2 className="font-judul text-2xl leading-tight font-extrabold">Uangmu kurang</h2>
+            <h2 className="font-judul text-2xl leading-tight font-bold">Uangmu kurang</h2>
             <p className="mt-1 text-sm font-semibold">
               {phase.title} {rupiah(phase.amount)}, uangmu {rupiah(p.cash)}. Jual aset ke negara dengan harga separuh. Tanah
               yang dijual tidak bisa dibeli lagi.
@@ -363,23 +364,26 @@ export function Table({ game, dispatch }: Props) {
 
   return (
     <>
-      <div className="absolute inset-0 flex flex-col items-center justify-evenly p-[3%] text-center">
-        <p className="font-judul text-[2.2em] leading-none sm:text-[4em] font-extrabold">
-          WNI Universe <span className="text-red-700">+62</span>
-        </p>
+      <div className="absolute inset-0 flex flex-col items-center justify-evenly p-[2.5%] text-center text-white">
+        <div className="relative grid w-full place-items-center">
+          <Archipelago className="w-[70%] sm:w-[86%]" />
+          <p className="absolute -top-[0.1em] right-[2%] font-judul text-[1.7em] leading-none font-semibold sm:text-[2.4em]">
+            WNI Universe <span className="rounded-full bg-koral px-[0.4em] text-tinta">+62</span>
+          </p>
+        </div>
         <div className="flex w-full items-center justify-evenly">
-          <Deck deck="takdir" />
+          <Deck deck="hoki" />
           <div className="flex gap-[1.2em] [--dadu:4.2em] sm:[--dadu:5.4em]">
             <Die value={game.dice[0]} rollKey={rolls} />
             <Die value={game.dice[1]} rollKey={rolls} />
           </div>
-          <Deck deck="musibah" />
+          <Deck deck="apes" />
         </div>
-        <div className="grid w-full justify-items-center gap-2 px-1">
+        <div className="grid w-full justify-items-center gap-1 px-1 sm:gap-2">
           <p className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
             <Pawn id={p.pawn} className="h-7" /> Giliran {p.name}
           </p>
-          <p aria-live="polite" className="line-clamp-2 text-xs font-semibold sm:text-sm">{game.log[0].text}</p>
+          <p aria-live="polite" className="line-clamp-1 text-xs sm:line-clamp-2 font-semibold sm:text-sm">{game.log[0].text}</p>
           <RollArea game={game} dispatch={dispatch} />
         </div>
       </div>

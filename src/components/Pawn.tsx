@@ -2,9 +2,9 @@ import type { ReactNode } from 'react'
 import { PAWNS } from '../data/board'
 import type { PawnId } from '../game/types'
 
-const INK = '#17130f'
+const INK = '#0c2f3a'
 const SKIN = '#e9b48a'
-const line = { stroke: INK, strokeWidth: 2.4, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
+const line = { stroke: INK, strokeWidth: 1.7, strokeLinejoin: 'round', strokeLinecap: 'round' } as const
 
 const face = (
   <>

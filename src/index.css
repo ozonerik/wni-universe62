@@ -3,7 +3,9 @@
 
 @layer base {
   body {
-    @apply bg-kunyit font-isi text-tinta antialiased;
+    @apply font-isi text-tinta antialiased;
+    background: theme(colors.laut)
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='40'%3E%3Cpath d='M0 20q15-14 30 0t30 0 30 0 30 0' fill='none' stroke='%23fff' stroke-opacity='.05' stroke-width='3'/%3E%3C/svg%3E");
   }
 
   button {
@@ -15,46 +17,57 @@
   }
 
   :focus-visible {
-    outline: 4px solid theme(colors.terpal);
+    outline: 3px solid theme(colors.koral);
     outline-offset: 2px;
   }
 }
 
-@utility kotak {
-  border: 3px solid theme(colors.tinta);
-  box-shadow: theme(boxShadow.brutal);
+@utility panel {
+  border-radius: 1.5rem;
+  box-shadow: theme(boxShadow.kartu);
 }
 
-/* Tombol yang "tertekan" masuk ke bayangannya. */
-@utility tekan {
-  border: 3px solid theme(colors.tinta);
-  box-shadow: theme(boxShadow.brutal-sm);
+/* Tombol bulat dengan bibir bawah yang turun saat ditekan. */
+@utility tombol {
+  border-radius: 1rem;
+  background-color: #fff;
+  color: theme(colors.tinta);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(12 47 58 / 0.14),
+    inset 0 -4px 0 rgb(12 47 58 / 0.12);
   transition:
     translate 90ms,
-    box-shadow 90ms,
-    background-color 90ms;
+    background-color 120ms;
+
+  &:hover:not(:disabled) {
+    background-color: theme(colors.langit);
+  }
 
   &:active:not(:disabled) {
-    translate: 3px 3px;
-    box-shadow: 0 0 0 0 theme(colors.tinta);
+    translate: 0 2px;
+  }
+
+  &:disabled {
+    background-color: theme(colors.buih);
+    color: rgb(12 47 58 / 0.7);
+    box-shadow: none;
   }
 }
 
-/* Terpal warung tenda pecel lele. */
-@utility terpal {
-  background: repeating-linear-gradient(
-    90deg,
-    theme(colors.terpal) 0 28px,
-    #fff 28px 36px,
-    theme(colors.jeruk) 36px 64px,
-    #fff 64px 72px
-  );
+@utility tombol-utama {
+  &:not(:disabled) {
+    background-color: theme(colors.koral);
+  }
+
+  &:hover:not(:disabled) {
+    background-color: #ffa292;
+  }
 }
 
 @keyframes stempel {
   from {
     opacity: 0;
-    transform: scale(1.8) rotate(-14deg);
+    transform: scale(1.6);
   }
 }
 
@@ -77,9 +90,11 @@
   display: grid;
   grid-template: 1.5fr repeat(9, minmax(0, 1fr)) 1.5fr / 1.5fr repeat(9, minmax(0, 1fr)) 1.5fr;
   aspect-ratio: 1;
-  border: 3px solid theme(colors.tinta);
-  background: theme(colors.tinta);
-  box-shadow: theme(boxShadow.brutal);
+  gap: 0.28em;
+  padding: 0.7em;
+  border-radius: 2em;
+  background: theme(colors.palung);
+  box-shadow: theme(boxShadow.kartu);
   font-size: 1.55cqw;
 
   @media (width < 40rem) {
@@ -92,7 +107,13 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid theme(colors.tinta);
+  border-radius: 0.75em;
+}
+
+.tengah {
+  margin: 0.5em;
+  border-radius: 1.6em;
+  background: radial-gradient(circle at 50% 35%, #1b7f8e, theme(colors.laut) 75%);
 }
 
 .petak:hover {
@@ -105,11 +126,11 @@
 }
 
 .petak-aktif {
-  box-shadow: inset 0 0 0 3px theme(colors.cabai);
+  box-shadow: 0 0 0 3px theme(colors.koral);
 }
 
 .petak-sita {
-  background: repeating-linear-gradient(45deg, #d9d9d9 0 6px, #bdbdbd 6px 12px);
+  background: repeating-linear-gradient(45deg, #d5dfe1 0 6px, #bccacd 6px 12px);
 }
 
 .pion {
@@ -139,15 +160,15 @@
 .tumpukan {
   width: 6.6em;
   height: 9em;
-  rotate: -6deg;
+  rotate: -5deg;
+  border-radius: 1.1em;
   box-shadow:
-    2px 2px 0 #fff,
-    3px 3px 0 theme(colors.tinta),
-    5px 5px 0 #fff,
-    6px 6px 0 theme(colors.tinta);
+    0 0.3em 0 -0.05em #fff,
+    0 0.6em 0 -0.1em rgb(255 255 255 / 0.55),
+    0 1.2em 1.6em -0.6em rgb(4 30 38 / 0.7);
 
   &:last-child {
-    rotate: 6deg;
+    rotate: 5deg;
   }
 
   @media (width >= 40rem) {
@@ -166,14 +187,10 @@
   width: min(25rem, 94cqw);
   max-height: min(94cqw, 40rem);
   overflow-y: auto;
-  border: 3px solid theme(colors.tinta);
-  box-shadow: theme(boxShadow.brutal);
-  padding: 0.75rem;
+  border-radius: 1.5rem;
+  box-shadow: 0 24px 60px -12px rgb(4 30 38 / 0.7);
+  padding: 1rem;
   font-size: 1rem;
-
-  @media (width >= 40rem) {
-    padding: 1rem;
-  }
 }
 
 .kartu-masuk {
@@ -183,7 +200,7 @@
 @keyframes kartu-masuk {
   from {
     opacity: 0;
-    transform: perspective(900px) rotateY(70deg) scale(0.8);
+    transform: translateY(2rem) scale(0.92);
   }
 }
 
@@ -232,8 +249,8 @@
   grid-template: repeat(3, 1fr) / repeat(3, 1fr);
   place-items: center;
   padding: 12%;
-  border: 2px solid theme(colors.tinta);
-  border-radius: 14%;
+  border-radius: 20%;
+  box-shadow: inset 0 0 0 1px rgb(12 47 58 / 0.12), inset 0 -0.25em 0.5em rgb(12 47 58 / 0.14);
   background: #fff;
   backface-visibility: hidden;
 }

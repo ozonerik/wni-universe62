@@ -1,4 +1,6 @@
 import {
+  Clover,
+  CloudLightning,
   Coffee,
   Gavel,
   HandCoins,
@@ -6,8 +8,6 @@ import {
   Landmark,
   Lock,
   Receipt,
-  Skull,
-  Sparkles,
   TrafficCone,
   Wallet,
   Camera,
@@ -26,8 +26,8 @@ export const ICONS: Record<SpecialKind, LucideIcon> = {
   lapas: Lock,
   warkop: Coffee,
   pengadilan: Gavel,
-  takdir: Sparkles,
-  musibah: Skull,
+  hoki: Clover,
+  apes: CloudLightning,
   tol: TrafficCone,
   pajak: Receipt,
   pungli: HandCoins,
@@ -35,16 +35,16 @@ export const ICONS: Record<SpecialKind, LucideIcon> = {
 }
 
 const FILL: Record<SpecialKind, string> = {
-  start: 'bg-pandan',
-  lapas: 'bg-neutral-300',
-  warkop: 'bg-[#e8c79a]',
-  pengadilan: 'bg-ktp',
-  takdir: 'bg-kunyit',
-  musibah: 'bg-tinta text-white',
-  tol: 'bg-neutral-200',
-  pajak: 'bg-white',
-  pungli: 'bg-white',
-  tilang: 'bg-white',
+  start: 'bg-pucuk',
+  lapas: 'bg-[#b9c8cc]',
+  warkop: 'bg-[#e9cfa6]',
+  pengadilan: 'bg-langit',
+  hoki: 'bg-[#1f9d77] text-white',
+  apes: 'bg-senja text-white',
+  tol: 'bg-[#cfdcdf]',
+  pajak: 'bg-buih',
+  pungli: 'bg-buih',
+  tilang: 'bg-buih',
 }
 
 /** Tempat memenggal nama yang lebih panjang dari lebar petak. */
@@ -76,9 +76,9 @@ const BAND: Record<Side, string> = {
 }
 
 function Houses({ level }: { level: number }) {
-  if (level === 3) return <Castle className="size-[1.5em] fill-white" strokeWidth={2.5} aria-hidden />
+  if (level === 3) return <Castle className="size-[1.5em] fill-white text-tinta" strokeWidth={2.25} aria-hidden />
   return Array.from({ length: level }, (_, i) => (
-    <House key={i} className="size-[1.25em] fill-white" strokeWidth={2.5} aria-hidden />
+    <House key={i} className="size-[1.25em] fill-white text-tinta" strokeWidth={2.25} aria-hidden />
   ))
 }
 
@@ -105,7 +105,7 @@ function TileButton({ game, index, onOpen }: { game: Game; index: number; onOpen
         className={`petak flex flex-col items-center justify-center gap-[0.2em] ${FILL[kind]} ${ring}`}
       >
         <Icon className={corner ? 'size-[3em]' : 'size-[1.9em]'} strokeWidth={2.25} aria-hidden />
-        <span className={`leading-none font-extrabold ${corner ? 'text-[1.15em]' : 'hidden text-[0.95em] sm:block'}`}>
+        <span className={`leading-none font-bold ${corner ? 'text-[1.15em]' : 'hidden text-[0.95em] sm:block'}`}>
           {tile.kind === 'tanah' ? `Tol ${tile.name}` : corner ? tile.name : tile.name.split(' ')[0]}
         </span>
       </button>
@@ -120,19 +120,19 @@ function TileButton({ game, index, onOpen }: { game: Game; index: number; onOpen
       style={{ ...area, backgroundColor: owner ? `color-mix(in srgb, ${PAWNS[owner.pawn].color} 45%, white)` : undefined }}
       onClick={onOpen}
       aria-label={`${tile.name}, ${GROUPS[tile.group].name}, ${status}`}
-      className={`petak flex ${BAND[side]} ${land.owner === 'negara' ? 'petak-sita' : 'bg-white'} ${ring}`}
+      className={`petak flex ${BAND[side]} ${land.owner === 'negara' ? 'petak-sita' : 'bg-[#fffdf8]'} ${ring}`}
     >
       <span
-        className={`flex shrink-0 items-center justify-center border-tinta ${
-          vertical ? 'w-[2em] flex-col' : 'h-[1.9em] w-full'
-        } ${{ bawah: 'border-b-2', atas: 'border-t-2', kiri: 'border-l-2', kanan: 'border-r-2' }[side]}`}
+        className={`flex shrink-0 items-center justify-center ${
+          vertical ? 'w-[1.9em] flex-col' : 'h-[1.9em] w-full'
+        }`}
         style={{ background: GROUPS[tile.group].color }}
       >
         <Houses level={land.level} />
       </span>
       <span className="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-[0.25em] leading-none">
-        <span className="text-[1.15em] font-extrabold sm:hidden">{tile.code}</span>
-        <span className="hidden max-w-full text-center leading-[1.02] font-extrabold hyphens-manual sm:block">{SHY[tile.name] ?? tile.name}</span>
+        <span className="text-[1.15em] font-bold sm:hidden">{tile.code}</span>
+        <span className="hidden max-w-full text-center leading-[1.02] font-bold hyphens-manual sm:block">{SHY[tile.name] ?? tile.name}</span>
         {owner ? (
           <Pawn id={owner.pawn} className="h-[1.9em]" />
         ) : land.owner === 'negara' ? (
@@ -171,7 +171,7 @@ export function Board({
         {BOARD.map((_, i) => (
           <TileButton key={i} game={game} index={i} onOpen={() => onOpen(i)} />
         ))}
-        <div className="relative col-[2/11] row-[2/11] min-h-0 min-w-0 border-2 border-tinta bg-[#d8f0dd]">{children}</div>
+        <div className="relative col-[2/11] row-[2/11] min-h-0 min-w-0 tengah">{children}</div>
 
         {alive.map((p) => {
           const { row, col } = cell(p.pos)

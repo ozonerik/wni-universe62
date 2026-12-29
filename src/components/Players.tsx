@@ -1,4 +1,4 @@
-import { Lock, Phone, ShieldCheck } from 'lucide-react'
+import { Lock, Phone, Umbrella } from 'lucide-react'
 import { GROUPS, PAWNS } from '../data/board'
 import { houseCount, isKing, landAt, landsOf, wealth } from '../game/engine'
 import type { Game } from '../game/types'
@@ -14,25 +14,25 @@ export function Players({ game }: { game: Game }) {
         return (
           <li
             key={i}
-            className={`flex items-center gap-2 border-[3px] border-tinta p-2 ${active ? 'shadow-brutal-sm' : ''} ${p.alive ? '' : 'opacity-60 grayscale'}`}
-            style={{ background: active ? PAWNS[p.pawn].color : '#fff' }}
+            className={`flex items-center gap-2 rounded-2xl p-2 ${active ? 'shadow-kartu' : ''} ${p.alive ? '' : 'opacity-60 grayscale'}`}
+            style={{ background: active ? `color-mix(in srgb, ${PAWNS[p.pawn].color} 55%, white)` : 'rgb(255 255 255 / 0.92)' }}
           >
             <Pawn id={p.pawn} className="h-11 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm leading-tight font-bold">{p.name}</p>
               {p.alive ? (
                 <>
-                  <Balance amount={p.cash} className="inline-block font-judul text-lg leading-tight font-extrabold" />
+                  <Balance amount={p.cash} className="inline-block font-judul text-lg leading-tight font-bold" />
                   <p className="flex flex-wrap items-center gap-x-2 text-xs font-semibold">
                     {landsOf(game, i).length} tanah
                     {houseCount(game, i) > 0 && <span>{houseCount(game, i)} rumah</span>}
                     {p.jail > 0 && <Lock size={14} strokeWidth={3} aria-label="Di Lapas" />}
-                    {p.doa > 0 && <ShieldCheck size={14} strokeWidth={3} aria-label={`${p.doa} Doa Ibu`} />}
+                    {p.payung > 0 && <Umbrella size={14} strokeWidth={3} aria-label={`${p.payung} Payung Ibu`} />}
                     {p.ordal > 0 && <Phone size={14} strokeWidth={3} aria-label={`${p.ordal} Orang Dalam`} />}
                   </p>
                 </>
               ) : (
-                <p className="font-judul text-lg font-extrabold">Bangkrut</p>
+                <p className="font-judul text-lg font-bold">Bangkrut</p>
               )}
             </div>
           </li>
@@ -52,26 +52,26 @@ export function Wallet({ game, onOpen }: { game: Game; onOpen: (tile: number) =>
   const p = game.players[owner]
   const lands = landsOf(game, owner)
   const items = [
-    ...Array.from({ length: p.doa }, () => 'Doa Ibu'),
+    ...Array.from({ length: p.payung }, () => 'Payung Ibu'),
     ...Array.from({ length: p.ordal }, () => 'Orang Dalam'),
   ]
 
   return (
-    <section className="kotak bg-white p-4">
-      <h2 className="flex items-baseline justify-between gap-2 font-judul text-lg font-extrabold">
+    <section className="panel bg-white p-4">
+      <h2 className="flex items-baseline justify-between gap-2 font-judul text-lg font-bold">
         <span className="truncate">Dompet {p.name}</span>
         <span className="tabular-nums">{rupiah(p.cash)}</span>
       </h2>
       <div className="mt-3"><Notes amount={p.cash} /></div>
 
-      <h3 className="mt-5 font-judul font-extrabold">Sertifikat</h3>
+      <h3 className="mt-5 font-judul font-bold">Sertifikat</h3>
       {lands.length === 0 ? (
         <p className="mt-1 text-sm">Belum punya tanah. Mendarat di petak kosong untuk membelinya.</p>
       ) : (
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {lands.map((tile) => (
             <li key={tile}>
-              <button type="button" onClick={() => onOpen(tile)} className="min-h-9 border-2 border-tinta bg-white px-2 text-sm font-bold hover:bg-ktp" style={{ borderTopWidth: 8, borderTopColor: GROUPS[landAt(tile).group].color, outline: isKing(game, tile) ? '2px solid #17130f' : undefined }}>
+              <button type="button" onClick={() => onOpen(tile)} className="min-h-11 rounded-xl bg-buih px-3 pt-1.5 text-sm font-bold hover:bg-langit" style={{ boxShadow: `inset 0 0.45rem 0 ${GROUPS[landAt(tile).group].color}`, outline: isKing(game, tile) ? '2px solid #0c2f3a' : undefined }}>
                 {landAt(tile).name}
               </button>
             </li>
@@ -81,10 +81,10 @@ export function Wallet({ game, onOpen }: { game: Game; onOpen: (tile: number) =>
 
       {items.length > 0 && (
         <>
-          <h3 className="mt-4 font-judul font-extrabold">Kartu simpanan</h3>
+          <h3 className="mt-4 font-judul font-bold">Kartu simpanan</h3>
           <p className="mt-1 flex flex-wrap gap-1.5">
             {items.map((item, i) => (
-              <span key={i} className="border-2 border-tinta bg-kunyit px-2 py-0.5 text-sm font-bold">{item}</span>
+              <span key={i} className="rounded-xl bg-pucuk px-2 py-0.5 text-sm font-bold">{item}</span>
             ))}
           </p>
         </>
@@ -96,8 +96,8 @@ export function Wallet({ game, onOpen }: { game: Game; onOpen: (tile: number) =>
 
 export function Log({ game }: { game: Game }) {
   return (
-    <section className="kotak bg-white p-4">
-      <h2 className="font-judul text-lg font-extrabold">Kabar RT</h2>
+    <section className="panel bg-white p-4">
+      <h2 className="font-judul text-lg font-bold">Kabar RT</h2>
       <ol className="mt-2 max-h-64 space-y-1.5 overflow-y-auto text-sm" tabIndex={0} aria-label="Riwayat permainan">
         {game.log.map((entry) => (
           <li key={entry.id}>

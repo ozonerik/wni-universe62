@@ -55,7 +55,7 @@ export function botAction(g: Game, rng: Rng): Action | null {
       return { type: 'pay' }
     case 'card':
       if (cardOutcome(phase.deck, phase.id, phase.die)) return { type: 'cardOk' }
-      return { type: phase.deck === 'musibah' && p.doa > 0 ? 'useDoa' : 'cardRoll' }
+      return { type: phase.deck === 'apes' && p.payung > 0 ? 'usePayung' : 'cardRoll' }
     case 'court':
       if (phase.die !== null) return { type: 'courtOk' }
       return { type: p.ordal > 0 ? 'useOrdal' : 'courtRoll' }

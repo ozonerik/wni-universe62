@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { BEKASI, BOARD, GROUPS, LAPAS, RULES } from '../data/board'
-import { MUSIBAH, TAKDIR } from '../data/cards'
+import { APES, HOKI } from '../data/cards'
 import { botAction } from './bot'
 import { act, landAt, landsOf, newGame, ranking, rentOf, type Rng } from './engine'
+import { rupiah } from '../lib/format'
 import type { Action, Game, Phase, Seat } from './types'
 
 function seeded(seed: number): Rng {
@@ -43,9 +44,30 @@ describe('papan dan kartu', () => {
     expect([0, 10, 20, 30].map((i) => BOARD[i].kind)).toEqual(['start', 'lapas', 'warkop', 'pengadilan'])
   })
 
+  it('jumlah kartu melebihi 40 Hoki dan 23 Apes', () => {
+    expect(HOKI.length).toBeGreaterThan(40)
+    expect(APES.length).toBeGreaterThan(23)
+  })
+
   it('id kartu unik dan tujuannya ada di papan', () => {
-    for (const deck of [TAKDIR, MUSIBAH]) expect(new Set(deck.map((c) => c.id)).size).toBe(deck.length)
-    for (const card of TAKDIR) expect(card.effect?.goTo ?? 0).toBeGreaterThanOrEqual(0)
+    for (const deck of [HOKI, APES]) expect(new Set(deck.map((c) => c.id)).size).toBe(deck.length)
+    for (const card of HOKI) expect(card.effect?.goTo ?? 0).toBeGreaterThanOrEqual(0)
+  })
+
+  it('nominal di teks kartu cocok dengan akibatnya', () => {
+    const outcomes = [
+      ...HOKI.flatMap((c) => (c.effect ? [{ text: c.text, effect: c.effect }] : [c.even, c.odd])),
+      ...APES.flatMap((c) => [c.tipis, c.lumayan, c.total]),
+    ]
+    for (const { text, effect } of outcomes) {
+      const { cash, perLand, perHouse, eachPlayer } = effect
+      for (const amount of [cash, perLand, perHouse, eachPlayer]) {
+        if (amount) expect(text.replaceAll('\u00a0', ' ')).toContain(rupiah(Math.abs(amount)).replaceAll('\u00a0', ' '))
+      }
+      if (cash) expect(text).toMatch(cash > 0 ? /[Tt]erima/ : /[Bb]ayar|[Gg]anti rugi/)
+      if (effect.steps) expect(text).toMatch(effect.steps > 0 ? /Maju/ : /Mundur/)
+      if (effect.court) expect(text).toMatch(/sidang|meja hijau/)
+    }
   })
 })
 
@@ -93,11 +115,11 @@ describe('aturan', () => {
     expect(act(g, build, seeded(1))).toBe(g)
   })
 
-  it('dadu kembar ditukar satu kartu Takdir', () => {
+  it('dadu kembar ditukar satu kartu Hoki', () => {
     let g = act(fresh(), { type: 'roll' }, dice(5, 5))
     g = walkAll(g)
     expect(g.players[0].pos).toBe(LAPAS)
-    expect(g.phase).toMatchObject({ name: 'card', deck: 'takdir' })
+    expect(g.phase).toMatchObject({ name: 'card', deck: 'hoki' })
     expect(g.players[0].jail).toBe(0)
   })
 
@@ -113,10 +135,10 @@ describe('aturan', () => {
     expect(g.phase.name).toBe('moving')
   })
 
-  it('Doa Ibu menolak Musibah dan Orang Dalam meloloskan sidang', () => {
-    let g = at({ name: 'card', deck: 'musibah', id: 'pinjol', die: null }, (s) => { s.players[0].doa = 1 })
-    g = act(g, { type: 'useDoa' }, seeded(1))
-    expect(g.players[0]).toMatchObject({ doa: 0, cash: RULES.startCash })
+  it('Payung Ibu menolak Apes dan Orang Dalam meloloskan sidang', () => {
+    let g = at({ name: 'card', deck: 'apes', id: 'pinjol', die: null }, (s) => { s.players[0].payung = 1 })
+    g = act(g, { type: 'usePayung' }, seeded(1))
+    expect(g.players[0]).toMatchObject({ payung: 0, cash: RULES.startCash })
     g = at({ name: 'court', die: null }, (s) => { s.players[0].ordal = 1 })
     g = act(g, { type: 'useOrdal' }, seeded(1))
     expect(g.players[0]).toMatchObject({ ordal: 0, jail: 0 })
@@ -174,7 +196,7 @@ describe('simulasi', () => {
         if (!p.alive) expect(landsOf(g, i)).toHaveLength(0)
       })
     }
-    expect(seen.size).toBe(TAKDIR.length + MUSIBAH.length)
+    expect(seen.size).toBe(HOKI.length + APES.length)
     rounds.sort((a, b) => a - b)
     expect(rounds[Math.floor(rounds.length / 2)]).toBeLessThan(120)
   }, 120_000)

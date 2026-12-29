@@ -1,6 +1,6 @@
 export type GroupId = 'sumatera' | 'kalimantan' | 'balinusra' | 'sulawesi' | 'timur' | 'jawa'
 export type PawnId = 'ojol' | 'emak' | 'pakrt' | 'oren' | 'anakkos' | 'sultan'
-export type DeckId = 'takdir' | 'musibah'
+export type DeckId = 'hoki' | 'apes'
 
 export interface LandTile {
   kind: 'tanah'
@@ -17,8 +17,8 @@ export type SpecialKind =
   | 'lapas'
   | 'warkop'
   | 'pengadilan'
-  | 'takdir'
-  | 'musibah'
+  | 'hoki'
+  | 'apes'
   | 'tol'
   | 'pajak'
   | 'pungli'
@@ -49,7 +49,7 @@ export interface Effect {
   goTo?: number
   /** Maju atau mundur sekian petak. */
   steps?: number
-  item?: 'doa' | 'ordal'
+  item?: 'payung' | 'ordal'
   /** Tanah termurah atau termahal disita negara. */
   seize?: 'termurah' | 'termahal'
   /** Satu bangunan roboh. */
@@ -76,9 +76,9 @@ export type FateCard = CardBase &
   ({ effect: Effect; even?: never; odd?: never } | { even: Outcome; odd: Outcome; effect?: never })
 
 export interface DisasterCard extends CardBase {
-  ringan: Outcome
-  sedang: Outcome
-  brutal: Outcome
+  tipis: Outcome
+  lumayan: Outcome
+  total: Outcome
 }
 
 export interface Player {
@@ -90,7 +90,7 @@ export interface Player {
   /** 0 bebas; 1 sampai 3 adalah giliran ke berapa di Lapas. */
   jail: number
   laps: number
-  doa: number
+  payung: number
   ordal: number
   alive: boolean
   /** Urutan tersingkir, untuk peringkat akhir. */
@@ -138,7 +138,7 @@ export interface Game {
   maxRounds: number | null
   lands: Record<number, Land>
   dice: [number, number]
-  /** Dadu kembar yang belum ditukar dengan kartu Takdir. */
+  /** Dadu kembar yang belum ditukar dengan kartu Hoki. */
   doubles: boolean
   payday: boolean
   phase: Phase
@@ -150,7 +150,7 @@ export interface Game {
 }
 
 export type Action =
-  | { type: 'roll' | 'step' | 'bail' | 'useOrdal' | 'useDoa' | 'doneBuild' | 'buy' | 'skip' }
+  | { type: 'roll' | 'step' | 'bail' | 'useOrdal' | 'usePayung' | 'doneBuild' | 'buy' | 'skip' }
   | { type: 'cardRoll' | 'cardOk' | 'courtRoll' | 'courtOk' | 'pay' | 'settle' | 'end' }
   | { type: 'build' | 'sell' | 'tol'; tile: number }
 

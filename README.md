@@ -28,7 +28,7 @@ Perintah build, folder `dist`, versi Node, dan aturan redirect sudah diatur di `
 ```
 src/
   data/board.ts      40 petak, harga, pion, dan semua angka aturan (RULES)
-  data/cards.ts      kartu Takdir dan Musibah
+  data/cards.ts      kartu Hoki dan Apes
   game/engine.ts     aturan main (tanpa DOM, mudah dites)
   game/bot.ts        keputusan pemain komputer
   game/types.ts      tipe data
@@ -38,14 +38,14 @@ src/
 
 ## Menambah kartu
 
-Tambahkan objek ke `TAKDIR` atau `MUSIBAH` di `src/data/cards.ts`. Akibat yang tersedia ada di `Effect` (`src/game/types.ts`).
+Tambahkan objek ke `HOKI` atau `APES` di `src/data/cards.ts`. Akibat yang tersedia ada di `Effect` (`src/game/types.ts`).
 
 ```ts
-// Takdir: akibat langsung, atau `even` dan `odd` kalau ditentukan dadu
+// Hoki: akibat langsung, atau `even` dan `odd` kalau ditentukan dadu
 { id: 'thr', title: 'THR Cair Penuh', text: '...', effect: { cash: 2 * jt } }
 
-// Musibah: selalu punya tiga tingkat
-{ id: 'parkir', title: '...', text: '...', ringan: {...}, sedang: {...}, brutal: {...} }
+// Apes: selalu punya tiga tingkat
+{ id: 'parkir', title: '...', text: '...', tipis: {...}, lumayan: {...}, total: {...} }
 ```
 
 Kartu dengan `late: true` baru dikocok masuk setelah semua pemain menyelesaikan dua putaran papan. Kalau mengubah angka, jalankan `npm test` untuk memastikan permainan tetap bisa selesai.
