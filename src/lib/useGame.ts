@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { choose, newGame, nextYear } from '../game/engine'
 import type { GameState } from '../game/types'
-import { playSound, type SoundName } from './sound'
+import { playSound, stopSound, type SoundName } from './sound'
 import { clearSave, loadGame, loadMuted, saveGame, saveMuted } from './storage'
 
 function soundForResult(state: GameState): SoundName {
@@ -56,6 +56,7 @@ export function useGame() {
     },
     toggleMute() {
       if (muted) playSound('click')
+      else stopSound()
       saveMuted(!muted)
       setMuted(!muted)
     },

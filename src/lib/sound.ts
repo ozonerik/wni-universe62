@@ -39,12 +39,19 @@ export type SoundName = keyof typeof SOUNDS
 
 const VOLUME = 0.12
 let context: AudioContext | null = null
+/** Semua nada lewat sini supaya bisa diputus sekaligus. */
+let output: GainNode | null = null
 
 /** Panggil dari event klik: browser memblokir audio sebelum ada interaksi. */
 export function playSound(name: SoundName) {
   if (typeof AudioContext === 'undefined') return
   context ??= new AudioContext()
-  if (context.state === 'suspended') void context.resume()
+  // Selain 'suspended', Safari di iOS memakai 'interrupted' setelah pindah aplikasi atau telepon.
+  if (context.state !== 'running') context.resume().catch(() => {})
+  if (!output) {
+    output = context.createGain()
+    output.connect(context.destination)
+  }
 
   const notes: Note[] = SOUNDS[name]
   for (const { freq, at, length, type = 'sine', slideTo } of notes) {
@@ -57,8 +64,14 @@ export function playSound(name: SoundName) {
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, end)
     gain.gain.setValueAtTime(VOLUME, start)
     gain.gain.exponentialRampToValueAtTime(0.0001, end)
-    osc.connect(gain).connect(context.destination)
+    osc.connect(gain).connect(output)
     osc.start(start)
     osc.stop(end)
   }
+}
+
+/** Hentikan semua suara yang sedang atau akan berbunyi. */
+export function stopSound() {
+  output?.disconnect()
+  output = null
 }
