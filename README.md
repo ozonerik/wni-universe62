@@ -2,7 +2,7 @@
 
 Boardgame satir khas Indonesia untuk 2 sampai 5 pemain, melawan komputer atau bergantian di satu perangkat. Kocok dadu, beli tanah dari Aceh sampai Jayapura, bangun rumah saat gajian, dan hindari pungli, sidang, serta Lapas.
 
-React (Vite), TypeScript, Tailwind CSS, dan Lucide React. Permainan tersimpan otomatis di `localStorage`, dan suara dibuat dengan Web Audio API.
+React (Vite), TypeScript, Tailwind CSS, Lucide React, dan React Three Fiber untuk papan 3D. Permainan tersimpan otomatis di `localStorage`, dan suara dibuat dengan Web Audio API.
 
 ## Menjalankan
 
@@ -33,8 +33,12 @@ src/
   game/bot.ts        keputusan pemain komputer
   game/types.ts      tipe data
   lib/               auto-save, suara, format rupiah, giliran otomatis
-  components/        tampilan
+  lib/fx.ts          menentukan efek petak dan lamanya
+  scene/             papan 3D: petak, pion, dadu, dan efek (semua bentuk dibuat dari kode)
+  components/        panel, dialog, dan papan 2D
 ```
+
+Papan 3D butuh WebGL 2. Kalau tidak tersedia atau gagal di tengah permainan, game otomatis memakai papan 2D. Perangkat yang meminta gerakan dikurangi tetap mendapat papan 3D tanpa efek bergerak.
 
 ## Menambah kartu
 

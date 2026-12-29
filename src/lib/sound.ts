@@ -7,7 +7,17 @@ type Note = {
   type?: OscillatorType
   /** Frekuensi akhir untuk efek meluncur. */
   slideTo?: number
+  /** Desis, bukan nada: `freq` jadi titik tengah saringannya. */
+  noise?: boolean
+  /** Pengali volume. */
+  gain?: number
 }
+
+/** Ketukan dadu mengikuti saat dadu 3D menyentuh papan. */
+const knock = (freq: number, at: number, gain = 1): Note[] => [
+  { freq, at, length: 0.09, type: 'triangle', slideTo: freq * 0.6, gain: gain * 1.6 },
+  { freq: freq * 4, at, length: 0.03, noise: true, gain },
+]
 
 const SOUNDS = {
   click: [{ freq: 420, at: 0, length: 0.05, type: 'square' }],
@@ -21,12 +31,14 @@ const SOUNDS = {
     { freq: 990, at: 0.09, length: 0.2, type: 'triangle' },
   ],
   bad: [{ freq: 260, at: 0, length: 0.32, type: 'sawtooth', slideTo: 90 }],
-  dice: [0, 0.07, 0.15, 0.26, 0.4, 0.58].map((at, i) => ({
-    freq: i % 2 ? 1500 : 1150,
-    at,
-    length: 0.035,
-    type: 'triangle' as const,
-  })),
+  dice: [
+    { freq: 2600, at: 0, length: 0.12, noise: true, gain: 0.5 },
+    ...knock(900, 0.36, 0.9),
+    ...knock(1050, 0.42, 0.6),
+    ...knock(980, 0.63, 0.6),
+    ...knock(1150, 0.68, 0.4),
+    ...knock(1000, 0.81, 0.35),
+  ],
   // Pion melangkah: satu ketukan pendek per petak.
   step: [{ freq: 760, at: 0, length: 0.045, type: 'triangle' }],
   card: [{ freq: 300, at: 0, length: 0.14, type: 'triangle', slideTo: 900 }],
@@ -40,6 +52,51 @@ const SOUNDS = {
     { freq: 311, at: 0.48, length: 0.25, type: 'triangle' },
     { freq: 262, at: 0.72, length: 0.6, type: 'triangle' },
   ],
+  // Efek petak. Waktunya mengikuti animasi di src/scene/Effects.tsx.
+  tol: [
+    { freq: 1850, at: 0.35, length: 0.14, type: 'square', gain: 0.8 },
+    { freq: 220, at: 0.6, length: 0.3, type: 'sawtooth', slideTo: 330, gain: 0.25 },
+  ],
+  pungli: [
+    { freq: 2350, at: 0, length: 0.12, type: 'square', gain: 0.5 },
+    { freq: 2500, at: 0.15, length: 0.38, type: 'square', slideTo: 2250, gain: 0.5 },
+    { freq: 2900, at: 0.15, length: 0.35, noise: true, gain: 0.5 },
+  ],
+  lapas: [
+    { freq: 420, at: 0.4, length: 0.33, type: 'sawtooth', slideTo: 120, gain: 0.35 },
+    { freq: 95, at: 0.75, length: 0.5, type: 'square', slideTo: 55, gain: 1.3 },
+    { freq: 1400, at: 0.75, length: 0.16, noise: true, gain: 1.6 },
+    { freq: 731, at: 0.75, length: 0.6, type: 'triangle', gain: 0.6 },
+    { freq: 1187, at: 0.75, length: 0.45, type: 'triangle', gain: 0.4 },
+  ],
+  sidang: [...knock(330, 0.3, 1.5), ...knock(330, 0.62, 1.5)],
+  tilang: [
+    { freq: 5200, at: 0, length: 0.04, noise: true, gain: 1.6 },
+    { freq: 3400, at: 0.09, length: 0.07, noise: true, gain: 1.4 },
+    { freq: 880, at: 0.35, length: 0.2, type: 'triangle', gain: 0.5 },
+    { freq: 660, at: 0.6, length: 0.25, type: 'triangle', gain: 0.5 },
+  ],
+  pajak: [{ freq: 720, at: 0, length: 0.75, type: 'triangle', slideTo: 90, gain: 1.4 }],
+  warkop: [
+    { freq: 1900, at: 0, length: 0.55, noise: true, gain: 0.35 },
+    { freq: 523, at: 0.1, length: 0.22, type: 'triangle' },
+    { freq: 659, at: 0.28, length: 0.35, type: 'triangle' },
+  ],
+  gajian: [
+    { freq: 3200, at: 0, length: 0.07, noise: true, gain: 1.2 },
+    { freq: 2093, at: 0.1, length: 0.12, type: 'square', gain: 0.6 },
+    { freq: 2637, at: 0.18, length: 0.5, type: 'triangle', gain: 1.2 },
+    { freq: 3136, at: 0.2, length: 0.45, type: 'triangle', gain: 0.8 },
+  ],
+  hoki: [
+    { freq: 1500, at: 0, length: 0.2, noise: true, gain: 0.5 },
+    ...[784, 988, 1175, 1568].map((freq, i): Note => ({ freq, at: 0.25 + i * 0.09, length: 0.22, type: 'triangle' })),
+  ],
+  apes: [
+    { freq: 1100, at: 0, length: 0.2, noise: true, gain: 0.5 },
+    { freq: 311, at: 0.3, length: 0.3, type: 'triangle' },
+    { freq: 220, at: 0.55, length: 0.45, type: 'triangle', slideTo: 150 },
+  ],
 } satisfies Record<string, Note[]>
 
 export type SoundName = keyof typeof SOUNDS
@@ -48,9 +105,21 @@ const VOLUME = 0.12
 let context: AudioContext | null = null
 /** Semua nada lewat sini supaya bisa diputus sekaligus. */
 let output: GainNode | null = null
+let hiss: AudioBuffer | null = null
 
-/** Panggil dari event klik: browser memblokir audio sebelum ada interaksi. */
-export function playSound(name: SoundName) {
+function noiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (hiss) return hiss
+  hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
+  const data = hiss.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  return hiss
+}
+
+/**
+ * Panggil dari event klik: browser memblokir audio sebelum ada interaksi.
+ * `pace` di bawah 1 memadatkan jarak antar nada untuk mode cepat.
+ */
+export function playSound(name: SoundName, pace = 1) {
   if (typeof AudioContext === 'undefined') return
   context ??= new AudioContext()
   // Selain 'suspended', Safari di iOS memakai 'interrupted' setelah pindah aplikasi atau telepon.
@@ -61,17 +130,30 @@ export function playSound(name: SoundName) {
   }
 
   const notes: Note[] = SOUNDS[name]
-  for (const { freq, at, length, type = 'sine', slideTo } of notes) {
-    const start = context.currentTime + at
+  for (const { freq, at, length, type = 'sine', slideTo, noise, gain: level = 1 } of notes) {
+    const start = context.currentTime + at * pace
     const end = start + length
-    const osc = context.createOscillator()
     const gain = context.createGain()
+    gain.gain.setValueAtTime(VOLUME * level, start)
+    gain.gain.exponentialRampToValueAtTime(0.0001, end)
+    gain.connect(output)
+
+    if (noise) {
+      const source = context.createBufferSource()
+      const filter = context.createBiquadFilter()
+      source.buffer = noiseBuffer(context)
+      filter.type = 'bandpass'
+      filter.frequency.value = freq
+      source.connect(filter).connect(gain)
+      source.start(start)
+      source.stop(end)
+      continue
+    }
+    const osc = context.createOscillator()
     osc.type = type
     osc.frequency.setValueAtTime(freq, start)
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, end)
-    gain.gain.setValueAtTime(VOLUME, start)
-    gain.gain.exponentialRampToValueAtTime(0.0001, end)
-    osc.connect(gain).connect(output)
+    osc.connect(gain)
     osc.start(start)
     osc.stop(end)
   }

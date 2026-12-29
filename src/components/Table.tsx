@@ -356,10 +356,39 @@ function RollArea({ game, dispatch }: Props) {
   return null
 }
 
-/** Bagian tengah papan: tumpukan kartu, dadu, tombol, dan kartu yang sedang dibuka. */
-export function Table({ game, dispatch }: Props) {
+/** Giliran siapa, kabar terakhir, dan tombol dadu. */
+export function TurnBar({ game, dispatch }: Props) {
+  const p = current(game)
+  return (
+    <div className="grid w-full justify-items-center gap-1 px-1 sm:gap-2">
+      <p className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
+        <Pawn id={p.pawn} className="h-7" /> Giliran {p.name}
+      </p>
+      <p aria-live="polite" className="line-clamp-1 text-xs sm:line-clamp-2 font-semibold sm:text-sm">{game.log[0].text}</p>
+      <RollArea game={game} dispatch={dispatch} />
+    </div>
+  )
+}
+
+/** Kartu yang terbuka di atas papan saat pemain harus memutuskan sesuatu. */
+export function TurnDialog({ game, dispatch }: Props) {
   const p = current(game)
   const open = dialog({ game, dispatch })
+  if (!open) return null
+  return (
+    <div key={game.phase.name + game.turn} className={`kartu-tengah kartu-masuk ${open.className}`} role="dialog" aria-label={`Giliran ${p.name}`}>
+      {p.bot && game.phase.name !== 'card' && (
+        <p className="mb-3 flex items-center gap-1.5 text-sm font-bold">
+          <Pawn id={p.pawn} className="h-7" /> {p.name}
+        </p>
+      )}
+      {open.body}
+    </div>
+  )
+}
+
+/** Bagian tengah papan 2D: tumpukan kartu, dadu, tombol, dan kartu yang sedang dibuka. */
+export function Table({ game, dispatch }: Props) {
   const rolls = game.log.find((l) => l.text.startsWith('Dadu'))?.id ?? 0
 
   return (
@@ -379,25 +408,9 @@ export function Table({ game, dispatch }: Props) {
           </div>
           <Deck deck="apes" />
         </div>
-        <div className="grid w-full justify-items-center gap-1 px-1 sm:gap-2">
-          <p className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
-            <Pawn id={p.pawn} className="h-7" /> Giliran {p.name}
-          </p>
-          <p aria-live="polite" className="line-clamp-1 text-xs sm:line-clamp-2 font-semibold sm:text-sm">{game.log[0].text}</p>
-          <RollArea game={game} dispatch={dispatch} />
-        </div>
+        <TurnBar game={game} dispatch={dispatch} />
       </div>
-
-      {open && (
-        <div key={game.phase.name + game.turn} className={`kartu-tengah kartu-masuk ${open.className}`} role="dialog" aria-label={`Giliran ${p.name}`}>
-          {p.bot && game.phase.name !== 'card' && (
-            <p className="mb-3 flex items-center gap-1.5 text-sm font-bold">
-              <Pawn id={p.pawn} className="h-7" /> {p.name}
-            </p>
-          )}
-          {open.body}
-        </div>
-      )}
+      <TurnDialog game={game} dispatch={dispatch} />
     </>
   )
 }
