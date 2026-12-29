@@ -1,153 +1,161 @@
-import type { EndingId } from '../data/endings'
+export type GroupId = 'sumatera' | 'kalimantan' | 'balinusra' | 'sulawesi' | 'timur' | 'jawa'
+export type PawnId = 'ojol' | 'emak' | 'pakrt' | 'oren' | 'anakkos' | 'sultan'
+export type DeckId = 'takdir' | 'musibah'
 
-export type StatKey = 'uang' | 'kesehatan' | 'kewarasan' | 'reputasi' | 'koneksi'
-export type Stats = Record<StatKey, number>
+export interface LandTile {
+  kind: 'tanah'
+  name: string
+  /** Singkatan untuk papan ukuran HP. */
+  code: string
+  group: GroupId
+  price: number
+  blurb: string
+}
 
-export type JobId =
-  | 'nganggur'
-  | 'mahasiswa'
-  | 'ojol'
-  | 'karyawan'
-  | 'pns'
-  | 'kreator'
-  | 'pengusaha'
-  | 'pejabat'
-  | 'pensiun'
+export type SpecialKind =
+  | 'start'
+  | 'lapas'
+  | 'warkop'
+  | 'pengadilan'
+  | 'takdir'
+  | 'musibah'
+  | 'tol'
+  | 'pajak'
+  | 'pungli'
+  | 'tilang'
 
-/** Semua storyFlag didaftarkan di sini supaya salah ketik langsung ketahuan TypeScript. */
-export type StoryFlag =
-  | 'sarjana'
-  | 'korbanCalo'
-  | 'pacaran'
-  | 'menikah'
-  | 'punyaAnak'
-  | 'ktpDipinjam'
-  | 'pinjol'
-  | 'slot'
-  | 'piutangTeman'
-  | 'kpr'
-  | 'downlineMlm'
-  | 'viral'
-  | 'nyaleg'
-  | 'terimaAmplop'
-  | 'bersih'
-  | 'kolesterol'
-  | 'kucingOren'
-  | 'antreHaji'
-  | 'bpjsAktif'
+export interface SpecialTile {
+  kind: SpecialKind
+  name: string
+  code: string
+  blurb: string
+}
 
-export interface Requirement {
-  minAge?: number
-  maxAge?: number
-  /** Semua flag ini harus aktif. */
-  flags?: StoryFlag[]
-  /** Tidak satu pun flag ini boleh aktif. */
-  notFlags?: StoryFlag[]
-  jobs?: JobId[]
-  notJobs?: JobId[]
-  /** Nilai `uang` ditulis dalam harga awal game, lalu ikut inflasi. */
-  minStats?: Partial<Stats>
+export type Tile = LandTile | SpecialTile
+
+/** Akibat kartu. Uang ditulis dalam rupiah; negatif berarti membayar ke negara. */
+export interface Effect {
+  cash?: number
+  /** Bayar sekian untuk setiap tanah / bangunan yang dimiliki. */
+  perLand?: number
+  perHouse?: number
+  /** Terima dari (positif) atau bayar ke (negatif) setiap pemain lain. */
+  eachPlayer?: number
+  /** Kehilangan setengah uang tunai. */
+  halfCash?: boolean
+  jail?: boolean
+  court?: boolean
+  /** Jalan maju ke petak ini; lewat Start tetap gajian. */
+  goTo?: number
+  /** Maju atau mundur sekian petak. */
+  steps?: number
+  item?: 'doa' | 'ordal'
+  /** Tanah termurah atau termahal disita negara. */
+  seize?: 'termurah' | 'termahal'
+  /** Satu bangunan roboh. */
+  loseHouse?: boolean
+  freeHouse?: boolean
+  /** Tanah termurah berubah jadi gerbang tol, diganti seharga beli. */
+  toll?: boolean
 }
 
 export interface Outcome {
   text: string
-  /** Nilai `uang` ditulis dalam harga awal game, lalu ikut inflasi. */
-  effects: Partial<Stats>
-  setFlags?: StoryFlag[]
-  clearFlags?: StoryFlag[]
-  job?: JobId
-  /** Langsung mengakhiri permainan dengan ending ini. */
-  ending?: EndingId
+  effect: Effect
 }
 
-export interface Gamble {
-  /** Peluang dasar 0-1. */
-  chance: number
-  /** Tambahan peluang saat Orang Dalam = 100. */
-  koneksiBonus?: number
-  win: Outcome
-  lose: Outcome
-}
-
-export type Choice = { label: string; requires?: Requirement } & (
-  | { outcome: Outcome; gamble?: never }
-  | { gamble: Gamble; outcome?: never }
-)
-
-export type Category =
-  | 'Karier'
-  | 'Keluarga'
-  | 'Asmara'
-  | 'Duit'
-  | 'Kesehatan'
-  | 'Tetangga'
-  | 'Birokrasi'
-  | 'Internet'
-  | 'Politik'
-
-export interface GameEvent {
+interface CardBase {
   id: string
   title: string
-  category: Category
   text: string
-  requires?: Requirement
-  /** Event berantai: muncul minimal `years` tahun setelah `flag` aktif. */
-  after?: { flag: StoryFlag; years: number }
-  /** Didahulukan dari event biasa begitu syaratnya terpenuhi. */
-  priority?: boolean
-  weight?: number
-  /** Boleh muncul lagi setelah sekian tahun. Tanpa ini, event hanya muncul sekali. */
-  repeatEvery?: number
-  choices: Choice[]
+  /** Baru dikocok masuk setelah semua pemain menyelesaikan dua putaran papan. */
+  late?: boolean
 }
 
-export interface Origin {
-  id: string
+export type FateCard = CardBase &
+  ({ effect: Effect; even?: never; odd?: never } | { even: Outcome; odd: Outcome; effect?: never })
+
+export interface DisasterCard extends CardBase {
+  ringan: Outcome
+  sedang: Outcome
+  brutal: Outcome
+}
+
+export interface Player {
   name: string
-  blurb: string
-  stats: Stats
+  pawn: PawnId
+  bot: boolean
+  cash: number
+  pos: number
+  /** 0 bebas; 1 sampai 3 adalah giliran ke berapa di Lapas. */
+  jail: number
+  laps: number
+  doa: number
+  ordal: number
+  alive: boolean
+  /** Urutan tersingkir, untuk peringkat akhir. */
+  outAt: number | null
 }
 
-export interface YearReport {
-  /** 0.06 berarti 6%. */
-  inflation: number
-  lines: { label: string; amount: number }[]
+export type Owner = number | 'negara' | null
+
+export interface Land {
+  owner: Owner
+  /** 0 kosong, 1-2 rumah subsidi, 3 rumah gedong. */
+  level: number
+  tol: boolean
 }
 
-export interface ResultView {
-  choice: string
-  text: string
-  /** Perubahan nyata setelah dibatasi 0-100. */
-  changes: Partial<Stats>
-  gamble?: 'win' | 'lose'
-}
+/** Penerima pembayaran: negara, satu pemain, atau dibagi ke semua pemain lain. */
+export type Payee = 'negara' | 'semua' | number
+
+export type Phase =
+  | { name: 'roll' }
+  | { name: 'lapas' }
+  | { name: 'moving'; left: number; dir: 1 | -1; first: boolean }
+  | { name: 'build'; maxed: number[] }
+  | { name: 'buy' }
+  | { name: 'tol' }
+  | { name: 'bill'; title: string; text: string; amount: number; to: Payee }
+  | { name: 'card'; deck: DeckId; id: string; die: number | null }
+  | { name: 'court'; die: number | null }
+  | { name: 'debt'; title: string; amount: number; to: Payee }
+  | { name: 'end' }
+  | { name: 'over' }
 
 export interface LogEntry {
-  age: number
-  title: string
-  choice: string
+  id: number
+  player: number | null
+  text: string
 }
 
-export interface GameState {
+export interface Game {
   version: 1
-  name: string
-  originId: string
-  age: number
-  year: number
-  stats: Stats
-  job: JobId
-  /** Flag aktif beserta usia saat flag itu didapat. */
-  flags: Partial<Record<StoryFlag, number>>
-  /** Usia terakhir tiap event muncul. */
-  seen: Record<string, number>
-  /** Pengali harga kumulatif, 1 di tahun pertama. */
-  priceIndex: number
-  /** Pengali gaji. Biasanya kalah cepat dari harga. */
-  wageIndex: number
-  phase: 'event' | 'result' | 'over'
-  eventId: string
-  result: ResultView | null
-  report: YearReport | null
+  players: Player[]
+  turn: number
+  round: number
+  /** null berarti main sampai tersisa satu pemain. */
+  maxRounds: number | null
+  lands: Record<number, Land>
+  dice: [number, number]
+  /** Dadu kembar yang belum ditukar dengan kartu Takdir. */
+  doubles: boolean
+  payday: boolean
+  phase: Phase
+  decks: Record<DeckId, string[]>
+  lateCards: boolean
+  /** Total uang yang masuk ke kas negara. */
+  negara: number
   log: LogEntry[]
-  endingId: EndingId | null
+}
+
+export type Action =
+  | { type: 'roll' | 'step' | 'bail' | 'useOrdal' | 'useDoa' | 'doneBuild' | 'buy' | 'skip' }
+  | { type: 'cardRoll' | 'cardOk' | 'courtRoll' | 'courtOk' | 'pay' | 'settle' | 'end' }
+  | { type: 'build' | 'sell' | 'tol'; tile: number }
+
+export interface Seat {
+  name: string
+  pawn: PawnId
+  bot: boolean
 }

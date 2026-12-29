@@ -1,117 +1,181 @@
 import { describe, expect, it } from 'vitest'
-import { ORIGINS } from '../data/economy'
-import { ENDINGS } from '../data/endings'
-import { EVENTS } from '../data/events'
-import { choose, getEvent, meets, newGame, nextYear, type Rng } from './engine'
-import type { GameState, Outcome, StoryFlag } from './types'
+import { BEKASI, BOARD, GROUPS, LAPAS, RULES } from '../data/board'
+import { MUSIBAH, TAKDIR } from '../data/cards'
+import { botAction } from './bot'
+import { act, landAt, landsOf, newGame, ranking, rentOf, type Rng } from './engine'
+import type { Action, Game, Phase, Seat } from './types'
 
-/** Generator acak dengan seed supaya tes selalu menghasilkan hal yang sama. */
 function seeded(seed: number): Rng {
-  let a = seed
+  let s = seed
   return () => {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    s = (s + 0x6d2b79f5) | 0
+    let t = Math.imul(s ^ (s >>> 15), 1 | s)
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
 
-function playLife(seed: number, onEvent?: (state: GameState) => void): GameState {
-  const rng = seeded(seed)
-  let state = newGame('Budi', ORIGINS[seed % ORIGINS.length].id, 2026)
-  while (state.phase !== 'over') {
-    if (state.phase === 'event') {
-      onEvent?.(state)
-      const current = state
-      const open = getEvent(state.eventId)
-        .choices.map((choice, i) => ({ choice, i }))
-        .filter(({ choice }) => meets(current, choice.requires))
-      state = choose(state, open[Math.floor(rng() * open.length)].i, rng)
-    } else {
-      state = nextYear(state, rng)
-    }
-  }
-  return state
+const PAWN_IDS = ['ojol', 'emak', 'pakrt', 'oren', 'anakkos'] as const
+const seats = (n: number, bot = true): Seat[] =>
+  PAWN_IDS.slice(0, n).map((pawn) => ({ name: '', pawn, bot }))
+
+/** Rng yang menghasilkan mata dadu tertentu. */
+const dice = (...faces: number[]): Rng => () => ((faces.shift() ?? 1) - 0.5) / 6
+
+const fresh = (n = 2) => newGame(seats(n, false), null, seeded(1))
+const at = (phase: Phase, edit?: (g: Game) => void): Game => {
+  const g = fresh()
+  g.phase = phase
+  edit?.(g)
+  return g
+}
+const walkAll = (g: Game) => {
+  while (g.phase.name === 'moving') g = act(g, { type: 'step' }, seeded(3))
+  return g
 }
 
-const outcomes: Outcome[] = EVENTS.flatMap((e) =>
-  e.choices.flatMap((c) => (c.gamble ? [c.gamble.win, c.gamble.lose] : [c.outcome])),
-)
-
-describe('data event', () => {
-  it('punya id unik dan minimal 15 event', () => {
-    expect(EVENTS.length).toBeGreaterThanOrEqual(15)
-    expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length)
+describe('papan dan kartu', () => {
+  it('punya 40 petak, 24 tanah, dan empat tanah per pulau', () => {
+    expect(BOARD).toHaveLength(40)
+    for (const group of Object.keys(GROUPS)) {
+      expect(BOARD.filter((t) => t.kind === 'tanah' && t.group === group)).toHaveLength(4)
+    }
+    expect([0, 10, 20, 30].map((i) => BOARD[i].kind)).toEqual(['start', 'lapas', 'warkop', 'pengadilan'])
   })
 
-  it('selalu menyisakan minimal satu pilihan tanpa syarat', () => {
-    const stuck = EVENTS.filter((e) => e.choices.every((c) => c.requires)).map((e) => e.id)
-    expect(stuck).toEqual([])
-  })
-
-  it('setiap flag yang dibaca pasti bisa didapat', () => {
-    const set = new Set<StoryFlag>(outcomes.flatMap((o) => o.setFlags ?? []))
-    const read = EVENTS.flatMap((e) => [
-      ...(e.after ? [e.after.flag] : []),
-      ...[e.requires, ...e.choices.map((c) => c.requires)].flatMap((r) => r?.flags ?? []),
-    ])
-    expect(read.filter((f) => !set.has(f))).toEqual([])
+  it('id kartu unik dan tujuannya ada di papan', () => {
+    for (const deck of [TAKDIR, MUSIBAH]) expect(new Set(deck.map((c) => c.id)).size).toBe(deck.length)
+    for (const card of TAKDIR) expect(card.effect?.goTo ?? 0).toBeGreaterThanOrEqual(0)
   })
 })
 
-describe('simulasi hidup', () => {
-  it('3000 kehidupan selesai tanpa macet dan semua event serta ending bisa dicapai', () => {
-    const seen = new Set<string>()
-    const endings = new Set<string>()
-    const broken: string[] = []
-    for (let seed = 0; seed < 3000; seed++) {
-      const end = playLife(seed, (s) => {
-        seen.add(s.eventId)
-        for (const key of ['kesehatan', 'kewarasan', 'reputasi', 'koneksi'] as const) {
-          if (!(s.stats[key] >= 0 && s.stats[key] <= 100)) broken.push(`${key}@${seed}`)
-        }
-        if (!Number.isFinite(s.stats.uang)) broken.push(`uang@${seed}`)
+describe('aturan', () => {
+  it('membeli tanah memindahkan uang dan kepemilikan', () => {
+    const g = act(at({ name: 'buy' }, (s) => { s.players[0].pos = 1 }), { type: 'buy' }, seeded(1))
+    expect(g.lands[1].owner).toBe(0)
+    expect(g.players[0].cash).toBe(RULES.startCash - landAt(1).price)
+    expect(g.phase.name).toBe('end')
+  })
+
+  it('sewa masuk ke pemilik, tetapi ke negara kalau pemilik di Lapas', () => {
+    for (const jail of [0, 1]) {
+      let g = at({ name: 'moving', left: 1, dir: 1, first: true }, (s) => {
+        s.lands[1].owner = 1
+        s.players[1].jail = jail
       })
-      endings.add(end.endingId!)
+      g = act(act(g, { type: 'step' }, seeded(1)), { type: 'pay' }, seeded(1))
+      const rent = rentOf(g, 1)
+      expect(g.players[0].cash).toBe(RULES.startCash - rent)
+      expect(g.players[1].cash).toBe(RULES.startCash + (jail ? 0 : rent))
+      expect(g.negara).toBe(jail ? rent : 0)
     }
-    expect(broken).toEqual([])
-    expect(EVENTS.map((e) => e.id).filter((id) => !seen.has(id))).toEqual([])
-    expect(Object.keys(ENDINGS).filter((id) => !endings.has(id))).toEqual([])
-  }, 30_000)
+  })
+
+  it('tiga tanah sepulau membuat sewa dobel', () => {
+    const g = fresh()
+    g.lands[1].owner = g.lands[3].owner = 0
+    const before = rentOf(g, 1)
+    g.lands[4].owner = 0
+    expect(rentOf(g, 1)).toBe(before * 2)
+  })
+
+  it('lewat Start gajian, dan rumah gedong harus menunggu gajian berikutnya', () => {
+    let g = at({ name: 'moving', left: 2, dir: 1, first: true }, (s) => {
+      s.players[0].pos = 38
+      s.lands[1].owner = 0
+    })
+    g = walkAll(g)
+    expect(g.phase.name).toBe('build')
+    expect(g.players[0].cash).toBe(RULES.startCash + RULES.salary)
+    const build: Action = { type: 'build', tile: 1 }
+    g = act(act(g, build, seeded(1)), build, seeded(1))
+    expect(g.lands[1].level).toBe(2)
+    expect(act(g, build, seeded(1))).toBe(g)
+  })
+
+  it('dadu kembar ditukar satu kartu Takdir', () => {
+    let g = act(fresh(), { type: 'roll' }, dice(5, 5))
+    g = walkAll(g)
+    expect(g.players[0].pos).toBe(LAPAS)
+    expect(g.phase).toMatchObject({ name: 'card', deck: 'takdir' })
+    expect(g.players[0].jail).toBe(0)
+  })
+
+  it('keluar dari Lapas otomatis di giliran ketiga', () => {
+    let g = at({ name: 'lapas' }, (s) => { s.players[0].jail = 1; s.players[0].pos = LAPAS })
+    for (let i = 0; i < 2; i++) {
+      g = act(g, { type: 'roll' }, dice(1, 2))
+      expect(g.phase.name).toBe('end')
+      g = { ...g, phase: { name: 'lapas' } }
+    }
+    g = act(g, { type: 'roll' }, dice(1, 2))
+    expect(g.players[0].jail).toBe(0)
+    expect(g.phase.name).toBe('moving')
+  })
+
+  it('Doa Ibu menolak Musibah dan Orang Dalam meloloskan sidang', () => {
+    let g = at({ name: 'card', deck: 'musibah', id: 'pinjol', die: null }, (s) => { s.players[0].doa = 1 })
+    g = act(g, { type: 'useDoa' }, seeded(1))
+    expect(g.players[0]).toMatchObject({ doa: 0, cash: RULES.startCash })
+    g = at({ name: 'court', die: null }, (s) => { s.players[0].ordal = 1 })
+    g = act(g, { type: 'useOrdal' }, seeded(1))
+    expect(g.players[0]).toMatchObject({ ordal: 0, jail: 0 })
+    expect(g.phase.name).toBe('end')
+  })
+
+  it('pungli gratis untuk pemilik Bekasi', () => {
+    const pungli = BOARD.findIndex((t) => t.kind === 'pungli')
+    const g = walkAll(at({ name: 'moving', left: 1, dir: 1, first: true }, (s) => {
+      s.players[0].pos = pungli - 1
+      s.lands[BEKASI].owner = 0
+    }))
+    expect(g.phase.name).toBe('end')
+  })
+
+  it('utang: jual aset dulu, dan bangkrut kalau tetap kurang', () => {
+    const bill: Phase = { name: 'bill', title: 'Sewa', text: '', amount: 1_000_000, to: 1 }
+    let g = at(bill, (s) => { s.players[0].cash = 0; s.lands[39].owner = 0 })
+    g = act(g, { type: 'pay' }, seeded(1))
+    expect(g.phase.name).toBe('debt')
+    g = act(act(g, { type: 'sell', tile: 39 }, seeded(1)), { type: 'settle' }, seeded(1))
+    expect(g.lands[39].owner).toBe('negara')
+    expect(g.players[0].cash).toBe(1_500_000)
+    expect(g.phase.name).toBe('end')
+
+    g = act(at(bill, (s) => { s.players[0].cash = 100_000 }), { type: 'pay' }, seeded(1))
+    expect(g.players[0].alive).toBe(false)
+    expect(g.players[1].cash).toBe(RULES.startCash + 100_000)
+    expect(g.phase.name).toBe('over')
+    expect(ranking(g)).toEqual([1, 0])
+  })
 })
 
-describe('mekanik', () => {
-  it('biaya event mengikuti inflasi', () => {
-    const state = { ...newGame('Budi', 'kos', 2026), eventId: 'reuni', priceIndex: 2 }
-    expect(choose(state, 0, () => 0).result?.changes.uang).toBe(-10_000_000)
-  })
-
-  it('event berantai muncul setelah jedanya lewat', () => {
-    const base = newGame('Budi', 'kos', 2026)
-    const state: GameState = {
-      ...base,
-      age: 25,
-      job: 'ojol',
-      phase: 'result',
-      flags: { korbanCalo: 25 },
+describe('simulasi', () => {
+  it('240 permainan bot selalu selesai dan uangnya masuk akal', () => {
+    const rounds: number[] = []
+    const seen = new Set<string>()
+    for (let seed = 0; seed < 240; seed++) {
+      const rng = seeded(seed)
+      let g = newGame(seats(2 + (seed % 4)), seed % 3 === 0 ? 30 : null, rng)
+      let moves = 0
+      while (g.phase.name !== 'over') {
+        const next = act(g, botAction(g, rng)!, rng)
+        if (next === g) throw new Error(`Bot macet di ${JSON.stringify(g.phase)}`)
+        g = next
+        if (g.phase.name === 'card') seen.add(`${g.phase.deck}/${g.phase.id}`)
+        if (g.players.some((p) => p.cash < 0 || !Number.isInteger(p.cash))) throw new Error('Uang tidak sah')
+        if (++moves > 200_000) throw new Error('Permainan tidak selesai')
+      }
+      if (g.maxRounds === null) {
+        rounds.push(g.round)
+        expect(g.players.filter((p) => p.alive)).toHaveLength(1)
+      }
+      g.players.forEach((p, i) => {
+        if (!p.alive) expect(landsOf(g, i)).toHaveLength(0)
+      })
     }
-    expect(nextYear(state, () => 0.5).eventId).toBe('sk-palsu')
-  })
-
-  it('pilihan terkunci tidak bisa dipilih', () => {
-    const state = { ...newGame('Budi', 'kos', 2026), eventId: 'cpns' }
-    expect(choose(state, 1, () => 0)).toBe(state)
-  })
-
-  it('kesehatan nol mengakhiri permainan setelah hasil dibaca', () => {
-    const base = newGame('Budi', 'kos', 2026)
-    const state = {
-      ...base,
-      eventId: 'masuk-rs',
-      stats: { ...base.stats, kesehatan: 5 },
-    }
-    const result = choose(state, 2, () => 0)
-    expect(result.phase).toBe('result')
-    expect(nextYear(result, () => 0)).toMatchObject({ phase: 'over', endingId: 'sakit' })
-  })
+    expect(seen.size).toBe(TAKDIR.length + MUSIBAH.length)
+    rounds.sort((a, b) => a - b)
+    expect(rounds[Math.floor(rounds.length / 2)]).toBeLessThan(120)
+  }, 120_000)
 })

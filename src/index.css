@@ -62,9 +62,195 @@
   animation: stempel 260ms cubic-bezier(0.2, 1.2, 0.4, 1) both;
 }
 
+/* ───────────── Papan ───────────── */
+
+/* Ukuran huruf petak mengikuti lebar papan, jadi papan mengecil utuh di HP. */
+.papan-wadah {
+  container-type: inline-size;
+  width: min(100%, calc(100dvh - 5.75rem));
+  min-width: min(100%, 34rem);
+  margin-inline: auto;
+}
+
+.papan {
+  position: relative;
+  display: grid;
+  grid-template: 1.5fr repeat(9, minmax(0, 1fr)) 1.5fr / 1.5fr repeat(9, minmax(0, 1fr)) 1.5fr;
+  aspect-ratio: 1;
+  border: 3px solid theme(colors.tinta);
+  background: theme(colors.tinta);
+  box-shadow: theme(boxShadow.brutal);
+  font-size: 1.55cqw;
+
+  @media (width < 40rem) {
+    font-size: 2.3cqw;
+  }
+}
+
+.petak {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid theme(colors.tinta);
+}
+
+.petak:hover {
+  filter: brightness(0.94);
+}
+
+.petak:focus-visible {
+  z-index: 2;
+  outline-offset: -3px;
+}
+
+.petak-aktif {
+  box-shadow: inset 0 0 0 3px theme(colors.cabai);
+}
+
+.petak-sita {
+  background: repeating-linear-gradient(45deg, #d9d9d9 0 6px, #bdbdbd 6px 12px);
+}
+
+.pion {
+  position: absolute;
+  width: 4.6%;
+  pointer-events: none;
+  transform: translate(-50%, -62%);
+  transition:
+    left 150ms ease-out,
+    top 150ms ease-out;
+
+  @media (width < 40rem) {
+    width: 6.4%;
+  }
+}
+
+.lompat {
+  animation: lompat 160ms ease-out;
+}
+
+@keyframes lompat {
+  50% {
+    transform: translateY(-35%);
+  }
+}
+
+.tumpukan {
+  width: 6.6em;
+  height: 9em;
+  rotate: -6deg;
+  box-shadow:
+    2px 2px 0 #fff,
+    3px 3px 0 theme(colors.tinta),
+    5px 5px 0 #fff,
+    6px 6px 0 theme(colors.tinta);
+
+  &:last-child {
+    rotate: 6deg;
+  }
+
+  @media (width >= 40rem) {
+    width: 9.5em;
+    height: 13em;
+  }
+}
+
+/* Kartu yang dibuka di tengah papan. Di HP kartunya boleh menutupi petak. */
+.kartu-tengah {
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: min(25rem, 94cqw);
+  max-height: min(94cqw, 40rem);
+  overflow-y: auto;
+  border: 3px solid theme(colors.tinta);
+  box-shadow: theme(boxShadow.brutal);
+  padding: 0.75rem;
+  font-size: 1rem;
+
+  @media (width >= 40rem) {
+    padding: 1rem;
+  }
+}
+
+.kartu-masuk {
+  animation: kartu-masuk 240ms cubic-bezier(0.2, 1.1, 0.4, 1) both;
+}
+
+@keyframes kartu-masuk {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(70deg) scale(0.8);
+  }
+}
+
+.selisih {
+  animation: selisih 1500ms ease-out both;
+}
+
+@keyframes selisih {
+  0% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  15%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40%);
+  }
+}
+
+/* ───────────── Dadu ───────────── */
+
+.dadu-panggung {
+  display: inline-block;
+  width: var(--dadu);
+  height: var(--dadu);
+  perspective: 500px;
+}
+
+.dadu {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 850ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.dadu-sisi {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  place-items: center;
+  padding: 12%;
+  border: 2px solid theme(colors.tinta);
+  border-radius: 14%;
+  background: #fff;
+  backface-visibility: hidden;
+}
+
+.titik {
+  width: 72%;
+  height: 72%;
+  border-radius: 50%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
     transition: none !important;
+  }
+
+  .selisih {
+    display: none;
   }
 }

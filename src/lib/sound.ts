@@ -21,11 +21,18 @@ const SOUNDS = {
     { freq: 990, at: 0.09, length: 0.2, type: 'triangle' },
   ],
   bad: [{ freq: 260, at: 0, length: 0.32, type: 'sawtooth', slideTo: 90 }],
-  // Ketukan "tek tek tek" ala tukang nasi goreng lewat.
-  year: [
-    { freq: 1250, at: 0, length: 0.04, type: 'triangle' },
-    { freq: 1250, at: 0.11, length: 0.04, type: 'triangle' },
-    { freq: 1600, at: 0.22, length: 0.07, type: 'triangle' },
+  dice: [0, 0.07, 0.15, 0.26, 0.4, 0.58].map((at, i) => ({
+    freq: i % 2 ? 1500 : 1150,
+    at,
+    length: 0.035,
+    type: 'triangle' as const,
+  })),
+  // Pion melangkah: satu ketukan pendek per petak.
+  step: [{ freq: 760, at: 0, length: 0.045, type: 'triangle' }],
+  card: [{ freq: 300, at: 0, length: 0.14, type: 'triangle', slideTo: 900 }],
+  cash: [
+    { freq: 1320, at: 0, length: 0.06, type: 'square' },
+    { freq: 1760, at: 0.07, length: 0.12, type: 'square' },
   ],
   over: [
     { freq: 392, at: 0, length: 0.25, type: 'triangle' },

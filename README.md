@@ -1,8 +1,8 @@
 # WNI Universe: +62
 
-Simulasi hidup satir khas Indonesia. Mulai dari usia 18 tahun, satu kejadian per tahun, sampai usia 80 atau sampai salah satu statmu habis.
+Boardgame satir khas Indonesia untuk 2 sampai 5 pemain, melawan komputer atau bergantian di satu perangkat. Kocok dadu, beli tanah dari Aceh sampai Jayapura, bangun rumah saat gajian, dan hindari pungli, sidang, serta Lapas.
 
-React (Vite), TypeScript, Tailwind CSS, dan Lucide React. Progres tersimpan otomatis di `localStorage`, dan suara dibuat dengan Web Audio API.
+React (Vite), TypeScript, Tailwind CSS, dan Lucide React. Permainan tersimpan otomatis di `localStorage`, dan suara dibuat dengan Web Audio API.
 
 ## Menjalankan
 
@@ -17,37 +17,39 @@ npm run dev
 | --- | --- |
 | `npm run build` | Cek tipe lalu build ke `dist/` |
 | `npm run preview` | Menjalankan hasil build |
-| `npm test` | Tes engine dan simulasi 3000 kehidupan |
+| `npm test` | Tes aturan main dan simulasi 240 permainan komputer |
 
 ## Deploy ke Netlify
 
-Pilih **Add new project → Import an existing project**, lalu pilih repo ini. Perintah build, folder `dist`, versi Node, dan aturan redirect sudah diatur di `netlify.toml` dan `public/_redirects`.
+Perintah build, folder `dist`, versi Node, dan aturan redirect sudah diatur di `netlify.toml` dan `public/_redirects`.
 
 ## Struktur
 
 ```
 src/
-  data/events.ts     semua cerita
-  data/economy.ts    pekerjaan, gaji, biaya hidup, latar belakang
-  data/endings.ts    ending
+  data/board.ts      40 petak, harga, pion, dan semua angka aturan (RULES)
+  data/cards.ts      kartu Takdir dan Musibah
   game/engine.ts     aturan main (tanpa DOM, mudah dites)
-  game/types.ts      tipe data dan daftar storyFlag
-  lib/               auto-save, suara, format rupiah
+  game/bot.ts        keputusan pemain komputer
+  game/types.ts      tipe data
+  lib/               auto-save, suara, format rupiah, giliran otomatis
   components/        tampilan
 ```
 
-## Menambah event
+## Menambah kartu
 
-Tambahkan objek ke `EVENTS` di `src/data/events.ts`. Nilai `uang` memakai harga tahun pertama dan otomatis ikut inflasi.
-
-Untuk event berantai, daftarkan flag baru di `StoryFlag` (`src/game/types.ts`), pasang lewat `setFlags`, lalu tunggu di event lanjutannya:
+Tambahkan objek ke `TAKDIR` atau `MUSIBAH` di `src/data/cards.ts`. Akibat yang tersedia ada di `Effect` (`src/game/types.ts`).
 
 ```ts
-// Pilihan di event pertama
-outcome: { text: '...', effects: { uang: -5 * jt }, setFlags: ['pinjol'] }
+// Takdir: akibat langsung, atau `even` dan `odd` kalau ditentukan dadu
+{ id: 'thr', title: 'THR Cair Penuh', text: '...', effect: { cash: 2 * jt } }
 
-// Event lanjutan: muncul minimal 2 tahun setelah flag aktif
-{ id: 'galbay', after: { flag: 'pinjol', years: 2 }, priority: true, /* ... */ }
+// Musibah: selalu punya tiga tingkat
+{ id: 'parkir', title: '...', text: '...', ringan: {...}, sedang: {...}, brutal: {...} }
 ```
 
-Setiap event wajib punya minimal satu pilihan tanpa `requires` supaya pemain tidak macet. `npm test` memeriksa ini.
+Kartu dengan `late: true` baru dikocok masuk setelah semua pemain menyelesaikan dua putaran papan. Kalau mengubah angka, jalankan `npm test` untuk memastikan permainan tetap bisa selesai.
+
+## Kredit
+
+Beberapa mekanik terinspirasi dari boardgame fisik WNI Simulator karya Hecticholic. Isi kartu, papan, dan gambarnya dibuat sendiri untuk proyek ini.

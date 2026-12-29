@@ -1,264 +1,613 @@
-import {
-  BANKRUPT_AT,
-  DEBT_INTEREST,
-  FLAG_COSTS,
-  JOBS,
-  LIVING_COST,
-  ORIGINS,
-} from '../data/economy'
-import { pickOldAgeEnding, type EndingId } from '../data/endings'
-import { EVENTS, START_EVENT_ID } from '../data/events'
+import { BEKASI, BOARD, LAPAS, PAWNS, RULES } from '../data/board'
+import { MUSIBAH, TAKDIR } from '../data/cards'
+import { rupiah } from '../lib/format'
 import type {
-  Choice,
-  GameEvent,
-  GameState,
+  Action,
+  DeckId,
+  DisasterCard,
+  Effect,
+  FateCard,
+  Game,
+  LandTile,
   Outcome,
-  Requirement,
-  StatKey,
-  Stats,
-  StoryFlag,
-  YearReport,
+  Payee,
+  Player,
+  Seat,
 } from './types'
 
 /** Engine murni: tidak menyentuh DOM, dan sumber acaknya bisa diganti saat tes. */
 export type Rng = () => number
 
-export const START_AGE = 18
-export const MAX_AGE = 80
+const SIZE = BOARD.length
+const STEP = 50_000
+const MAX_LOG = 40
+const MAX_LEVEL = 3
+const JAIL_TURNS = 3
 
-const EVENT_BY_ID = new Map(EVENTS.map((event) => [event.id, event]))
+const round = (value: number) => Math.round(value / STEP) * STEP
+const rollDie = (rng: Rng) => 1 + Math.floor(rng() * 6)
 
-export function getEvent(id: string): GameEvent {
-  const event = EVENT_BY_ID.get(id)
-  if (!event) throw new Error(`Event tidak dikenal: ${id}`)
-  return event
+function shuffle<T>(items: T[], rng: Rng): T[] {
+  const out = [...items]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
 }
 
-const clamp = (value: number) => Math.min(100, Math.max(0, value))
-const flagKeys = (state: GameState) => Object.keys(state.flags) as StoryFlag[]
+// ───────────── Info untuk engine, bot, dan tampilan ─────────────
 
-export function newGame(name: string, originId: string, year: number): GameState {
-  const origin = ORIGINS.find((o) => o.id === originId) ?? ORIGINS[0]
+export const current = (g: Game): Player => g.players[g.turn]
+
+export function landAt(tile: number): LandTile {
+  const t = BOARD[tile]
+  if (t.kind !== 'tanah') throw new Error(`Petak ${tile} bukan tanah`)
+  return t
+}
+
+export const landsOf = (g: Game, player: number): number[] =>
+  Object.keys(g.lands)
+    .map(Number)
+    .filter((tile) => g.lands[tile].owner === player && !g.lands[tile].tol)
+
+export function isKing(g: Game, tile: number): boolean {
+  const { owner } = g.lands[tile]
+  if (typeof owner !== 'number') return false
+  const { group } = landAt(tile)
+  return landsOf(g, owner).filter((t) => landAt(t).group === group).length >= RULES.kingOfIsland
+}
+
+export const baseRent = (tile: number, level: number) => round(landAt(tile).price * RULES.rent[level])
+
+export const rentOf = (g: Game, tile: number) =>
+  baseRent(tile, g.lands[tile].level) * (isKing(g, tile) ? 2 : 1)
+
+/** Biaya naik dari `level` ke tingkat berikutnya. */
+export const buildCost = (tile: number, level: number) =>
+  round(landAt(tile).price * RULES.buildCost[level])
+
+/** Uang yang didapat kalau satu bangunan (atau tanah kosongnya) dijual ke negara. */
+export function sellValue(g: Game, tile: number): number {
+  const { level } = g.lands[tile]
+  const worth = level > 0 ? buildCost(tile, level - 1) : landAt(tile).price
+  return round(worth * RULES.sellBack)
+}
+
+function landWorth(g: Game, tile: number): number {
+  let worth = landAt(tile).price
+  for (let l = 0; l < g.lands[tile].level; l++) worth += buildCost(tile, l)
+  return worth
+}
+
+function liquidation(g: Game, player: number): number {
+  return landsOf(g, player).reduce((sum, tile) => {
+    let value = round(landAt(tile).price * RULES.sellBack)
+    for (let l = 0; l < g.lands[tile].level; l++) value += round(buildCost(tile, l) * RULES.sellBack)
+    return sum + value
+  }, 0)
+}
+
+export const wealth = (g: Game, player: number) =>
+  g.players[player].cash + landsOf(g, player).reduce((sum, tile) => sum + landWorth(g, tile), 0)
+
+export const houseCount = (g: Game, player: number) =>
+  landsOf(g, player).reduce((sum, tile) => sum + g.lands[tile].level, 0)
+
+export const isToll = (g: Game, tile: number) =>
+  BOARD[tile].kind === 'tol' || Boolean(g.lands[tile]?.tol)
+
+export const tollGates = (g: Game) => BOARD.map((_, i) => i).filter((i) => isToll(g, i))
+
+/** Dua rumah dulu; rumah gedong baru boleh di gajian berikutnya. */
+export function canBuild(g: Game, tile: number): boolean {
+  if (g.phase.name !== 'build') return false
+  const land = g.lands[tile]
+  if (land?.owner !== g.turn || land.tol || land.level >= MAX_LEVEL) return false
+  return !g.phase.maxed.includes(tile) && current(g).cash >= buildCost(tile, land.level)
+}
+
+const FATE = new Map(TAKDIR.map((card) => [card.id, card]))
+const DISASTER = new Map(MUSIBAH.map((card) => [card.id, card]))
+
+export function getCard(deck: 'takdir', id: string): FateCard
+export function getCard(deck: 'musibah', id: string): DisasterCard
+export function getCard(deck: DeckId, id: string): FateCard | DisasterCard
+export function getCard(deck: DeckId, id: string) {
+  const card = deck === 'takdir' ? FATE.get(id) : DISASTER.get(id)
+  if (!card) throw new Error(`Kartu tidak dikenal: ${deck}/${id}`)
+  return card
+}
+
+export const disasterLevel = (die: number) => (die >= 5 ? 'ringan' : die >= 3 ? 'sedang' : 'brutal')
+
+/** Hasil kartu setelah dadu, atau null kalau dadunya belum dikocok. */
+export function cardOutcome(deck: DeckId, id: string, die: number | null): Outcome | null {
+  if (deck === 'musibah') return die === null ? null : getCard('musibah', id)[disasterLevel(die)]
+  const card = getCard('takdir', id)
+  if (card.effect) return { text: card.text, effect: card.effect }
+  if (die === null) return null
+  return die % 2 === 0 ? card.even : card.odd
+}
+
+/** Peringkat akhir: yang bertahan diurutkan dari kekayaan, sisanya dari yang paling lama tumbang. */
+export function ranking(g: Game): number[] {
+  const score = (i: number) => {
+    const p = g.players[i]
+    return p.alive ? 1e12 + wealth(g, i) : (p.outAt ?? 0)
+  }
+  return g.players.map((_, i) => i).sort((a, b) => score(b) - score(a))
+}
+
+// ───────────── Mulai ─────────────
+
+const deckIds = (deck: DeckId, late: boolean) =>
+  (deck === 'takdir' ? TAKDIR : MUSIBAH).filter((c) => late || !c.late).map((c) => c.id)
+
+export function newGame(seats: Seat[], maxRounds: number | null, rng: Rng): Game {
+  const lands: Game['lands'] = {}
+  BOARD.forEach((tile, i) => {
+    if (tile.kind === 'tanah') lands[i] = { owner: null, level: 0, tol: false }
+  })
   return {
     version: 1,
-    name: name.trim() || 'Fulan',
-    originId: origin.id,
-    age: START_AGE,
-    year,
-    stats: { ...origin.stats },
-    job: 'nganggur',
-    flags: {},
-    seen: { [START_EVENT_ID]: START_AGE },
-    priceIndex: 1,
-    wageIndex: 1,
-    phase: 'event',
-    eventId: START_EVENT_ID,
-    result: null,
-    report: null,
-    log: [],
-    endingId: null,
+    players: seats.map((seat) => ({
+      name: seat.name.trim() || PAWNS[seat.pawn].name,
+      pawn: seat.pawn,
+      bot: seat.bot,
+      cash: RULES.startCash,
+      pos: 0,
+      jail: 0,
+      laps: 0,
+      doa: 0,
+      ordal: 0,
+      alive: true,
+      outAt: null,
+    })),
+    turn: 0,
+    round: 1,
+    maxRounds,
+    lands,
+    dice: [6, 2],
+    doubles: false,
+    payday: false,
+    phase: { name: 'roll' },
+    decks: {
+      takdir: shuffle(deckIds('takdir', false), rng),
+      musibah: shuffle(deckIds('musibah', false), rng),
+    },
+    lateCards: false,
+    negara: 0,
+    log: [
+      { id: 0, player: null, text: `Bansos awal ${rupiah(RULES.startCash)} dibagikan ke semua WNI.` },
+    ],
   }
 }
 
-// ───────────── Syarat ─────────────
+// ───────────── Bagian dalam: semua fungsi ini mengubah salinan `g` ─────────────
 
-export function meets(state: GameState, req: Requirement | undefined): boolean {
-  if (!req) return true
-  if (req.minAge !== undefined && state.age < req.minAge) return false
-  if (req.maxAge !== undefined && state.age > req.maxAge) return false
-  if (req.flags?.some((f) => state.flags[f] === undefined)) return false
-  if (req.notFlags?.some((f) => state.flags[f] !== undefined)) return false
-  if (req.jobs && !req.jobs.includes(state.job)) return false
-  if (req.notJobs?.includes(state.job)) return false
-  return Object.entries(req.minStats ?? {}).every(([key, min]) => {
-    const needed = key === 'uang' ? min * state.priceIndex : min
-    return state.stats[key as StatKey] >= needed
-  })
+function note(g: Game, text: string, player: number | null = g.turn) {
+  const id = (g.log[0]?.id ?? 0) + 1
+  g.log = [{ id, player, text }, ...g.log].slice(0, MAX_LOG)
 }
 
-function isEligible(state: GameState, event: GameEvent): boolean {
-  const lastSeen = state.seen[event.id]
-  if (lastSeen !== undefined) {
-    if (event.repeatEvery === undefined) return false
-    if (state.age - lastSeen < event.repeatEvery) return false
-  }
-  if (event.after) {
-    const since = state.flags[event.after.flag]
-    if (since === undefined || state.age - since < event.after.years) return false
-  }
-  return meets(state, event.requires)
-}
-
-export function pickEvent(state: GameState, rng: Rng): GameEvent {
-  const eligible = EVENTS.filter((event) => isEligible(state, event))
-  const urgent = eligible.filter((event) => event.priority)
-  const pool = urgent.length > 0 ? urgent : eligible
-  if (pool.length === 0) return getEvent('tahun-biasa')
-
-  const total = pool.reduce((sum, event) => sum + (event.weight ?? 1), 0)
-  let roll = rng() * total
-  for (const event of pool) {
-    roll -= event.weight ?? 1
-    if (roll < 0) return event
-  }
-  return pool[pool.length - 1]
-}
-
-// ───────────── Pilihan ─────────────
-
-export function gambleChance(state: GameState, choice: Choice): number | null {
-  if (!choice.gamble) return null
-  const { chance, koneksiBonus = 0 } = choice.gamble
-  return Math.min(0.95, chance + (state.stats.koneksi / 100) * koneksiBonus)
-}
-
-function applyOutcome(state: GameState, outcome: Outcome) {
-  const stats: Stats = { ...state.stats }
-  const changes: Partial<Stats> = {}
-  for (const [k, amount] of Object.entries(outcome.effects)) {
-    const key = k as StatKey
-    const next =
-      key === 'uang'
-        ? stats.uang + Math.round(amount * state.priceIndex)
-        : clamp(stats[key] + amount)
-    if (next !== stats[key]) changes[key] = next - stats[key]
-    stats[key] = next
-  }
-
-  const flags = { ...state.flags }
-  for (const flag of outcome.clearFlags ?? []) delete flags[flag]
-  for (const flag of outcome.setFlags ?? []) flags[flag] = state.age
-
-  return { stats, changes, flags, job: outcome.job ?? state.job }
-}
-
-export function choose(state: GameState, index: number, rng: Rng): GameState {
-  if (state.phase !== 'event') return state
-  const event = getEvent(state.eventId)
-  const choice = event.choices[index]
-  if (!choice || !meets(state, choice.requires)) return state
-
-  let outcome: Outcome
-  let gamble: 'win' | 'lose' | undefined
-  if (choice.gamble) {
-    gamble = rng() < gambleChance(state, choice)! ? 'win' : 'lose'
-    outcome = choice.gamble[gamble]
+function give(g: Game, amount: number, to: Payee) {
+  if (to === 'negara') {
+    g.negara += amount
+  } else if (to === 'semua') {
+    const others = g.players.filter((p, i) => p.alive && i !== g.turn)
+    for (const p of others) p.cash += Math.floor(amount / others.length)
   } else {
-    outcome = choice.outcome
-  }
-
-  const { stats, changes, flags, job } = applyOutcome(state, outcome)
-  const next: GameState = {
-    ...state,
-    stats,
-    flags,
-    job,
-    phase: 'result',
-    result: { choice: choice.label, text: outcome.text, changes, gamble },
-    log: [...state.log, { age: state.age, title: event.title, choice: choice.label }],
-  }
-  // Ending baru ditampilkan setelah pemain membaca hasil pilihannya.
-  return { ...next, endingId: outcome.ending ?? findEnding(next) }
-}
-
-function findEnding(state: GameState): EndingId | null {
-  const { stats, priceIndex } = state
-  if (stats.kesehatan <= 0) return 'sakit'
-  if (stats.kewarasan <= 0) return 'waras'
-  if (stats.reputasi <= 0) return 'cancel'
-  if (stats.uang <= BANKRUPT_AT * priceIndex) return 'bangkrut'
-  return null
-}
-
-// ───────────── Pergantian tahun ─────────────
-
-function rollInflation(rng: Rng): number {
-  // Sekitar satu dari sepuluh tahun harga cabai benar-benar lepas kendali.
-  const crisis = rng() < 0.1
-  return crisis ? 0.09 + rng() * 0.05 : 0.025 + rng() * 0.045
-}
-
-function yearlyHealthLoss(age: number): number {
-  if (age >= 70) return 3.5
-  if (age >= 55) return 2.5
-  if (age >= 40) return 1.5
-  return 0.5
-}
-
-function livingCost(age: number): number {
-  if (age < 23) return LIVING_COST.muda
-  if (age >= 60) return LIVING_COST.lansia
-  return LIVING_COST.dewasa
-}
-
-/** Keuangan setahun, dihitung dengan harga dan gaji tahun yang baru. */
-function settleYear(state: GameState, inflation: number, rng: Rng): YearReport {
-  const { income, swing } = JOBS[state.job]
-  const luck = 1 + (rng() * 2 - 1) * swing
-  const lines: YearReport['lines'] = [
-    { label: 'Pemasukan', amount: income * luck * state.wageIndex },
-    {
-      label: 'Biaya hidup',
-      amount: -livingCost(state.age) * state.priceIndex,
-    },
-  ]
-  for (const flag of flagKeys(state)) {
-    const cost = FLAG_COSTS[flag]
-    if (!cost) continue
-    if (cost.years !== undefined && state.age - state.flags[flag]! > cost.years) continue
-    lines.push({ label: cost.label, amount: -cost.amount * state.priceIndex })
-  }
-  if (state.stats.uang < 0) {
-    lines.push({ label: 'Bunga utang', amount: state.stats.uang * DEBT_INTEREST })
-  }
-  return {
-    inflation,
-    lines: lines.map((line) => ({ ...line, amount: Math.round(line.amount) })),
+    g.players[to].cash += amount
   }
 }
 
-export function nextYear(state: GameState, rng: Rng): GameState {
-  if (state.phase !== 'result') return state
-  if (state.endingId) return { ...state, phase: 'over' }
+function toState(g: Game, tile: number) {
+  g.lands[tile] = { owner: 'negara', level: 0, tol: false }
+}
 
-  const inflation = rollInflation(rng)
-  // Kenaikan gaji kalah dari inflasi, kecuali kalau punya orang dalam.
-  const raise = inflation * (0.85 + (state.stats.koneksi / 100) * 0.3)
+/** Tagih pemain yang sedang jalan: bayar, jual aset dulu, atau bangkrut. */
+function charge(g: Game, amount: number, to: Payee, title: string) {
+  const p = current(g)
+  if (amount <= 0) return afterTile(g)
+  if (p.cash >= amount) {
+    p.cash -= amount
+    give(g, amount, to)
+    note(g, `${title}: bayar ${rupiah(amount)}.`)
+    return afterTile(g)
+  }
+  if (p.cash + liquidation(g, g.turn) >= amount) {
+    g.phase = { name: 'debt', title, amount, to }
+    return
+  }
+  // Tidak tertolong: sisa uang ke penagih, semua tanah ke negara.
+  give(g, p.cash, to)
+  p.cash = 0
+  for (const tile of landsOf(g, g.turn)) toState(g, tile)
+  p.alive = false
+  p.jail = 0
+  p.outAt = g.players.filter((x) => !x.alive).length
+  note(g, `Bangkrut gara-gara ${title}. Semua tanahnya disita negara.`)
+  g.phase = { name: 'end' }
+  checkOver(g)
+}
 
-  const aged: GameState = {
-    ...state,
-    age: state.age + 1,
-    year: state.year + 1,
-    priceIndex: state.priceIndex * (1 + inflation),
-    wageIndex: state.wageIndex * (1 + raise),
-    result: null,
+function checkOver(g: Game) {
+  const alive = g.players.filter((p) => p.alive)
+  const hadHuman = g.players.some((p) => !p.bot)
+  if (alive.length <= 1 || (hadHuman && alive.every((p) => p.bot))) g.phase = { name: 'over' }
+}
+
+function sendToJail(g: Game) {
+  const p = current(g)
+  p.pos = LAPAS
+  p.jail = 1
+  g.doubles = false
+  note(g, 'Masuk Lapas.')
+}
+
+/** Selesai dengan satu petak. Dadu kembar ditebus dengan satu kartu Takdir. */
+function afterTile(g: Game) {
+  if (g.doubles && current(g).jail === 0) {
+    g.doubles = false
+    note(g, 'Dadu kembar! Ambil satu kartu Takdir.')
+    return draw(g, 'takdir')
+  }
+  g.phase = { name: 'end' }
+}
+
+let deckRng: Rng = Math.random
+
+function draw(g: Game, deck: DeckId) {
+  if (!g.lateCards && g.players.every((p) => !p.alive || p.laps >= 2)) {
+    g.lateCards = true
+    g.decks = {
+      takdir: shuffle(deckIds('takdir', true), deckRng),
+      musibah: shuffle(deckIds('musibah', true), deckRng),
+    }
+    note(g, 'Semua sudah dua putaran. Kartu-kartu kejam ikut dikocok.', null)
+  }
+  if (g.decks[deck].length === 0) g.decks[deck] = shuffle(deckIds(deck, g.lateCards), deckRng)
+  const id = g.decks[deck].shift()!
+  g.phase = { name: 'card', deck, id, die: null }
+}
+
+function arrive(g: Game) {
+  if (g.payday) {
+    g.payday = false
+    const lands = landsOf(g, g.turn)
+    const maxed = lands.filter((tile) => g.lands[tile].level >= MAX_LEVEL)
+    g.phase = { name: 'build', maxed }
+    if (lands.some((tile) => canBuild(g, tile))) return
+  }
+  resolveTile(g)
+}
+
+function resolveTile(g: Game) {
+  const p = current(g)
+  const tile = BOARD[p.pos]
+  const bill = (title: string, text: string, amount: number, to: Payee = 'negara') => {
+    g.phase = { name: 'bill', title, text, amount, to }
   }
 
-  const report = settleYear(aged, inflation, rng)
-  const balance = report.lines.reduce((sum, line) => sum + line.amount, 0)
-  const uang = aged.stats.uang + balance
-  const next: GameState = {
-    ...aged,
-    report,
-    stats: {
-      ...aged.stats,
-      uang,
-      kesehatan: clamp(aged.stats.kesehatan - yearlyHealthLoss(aged.age)),
-      kewarasan: clamp(aged.stats.kewarasan - (uang < 0 ? 5 : 1)),
-      // Kenalan pindah nomor, warga lupa jasa. Dua-duanya harus dirawat.
-      koneksi: clamp(aged.stats.koneksi - 2),
-      reputasi: clamp(aged.stats.reputasi - 0.5),
-    },
+  if (isToll(g, p.pos)) {
+    if (p.cash >= RULES.toll) {
+      g.phase = { name: 'tol' }
+      return
+    }
+    note(g, 'Saldo kartu tol tidak cukup.')
+    return afterTile(g)
   }
 
-  const endingId = findEnding(next) ?? (next.age >= MAX_AGE ? pickOldAgeEnding(next) : null)
-  if (endingId) return { ...next, phase: 'over', endingId }
-
-  const event = pickEvent(next, rng)
-  return {
-    ...next,
-    phase: 'event',
-    eventId: event.id,
-    seen: { ...next.seen, [event.id]: next.age },
+  switch (tile.kind) {
+    case 'tanah': {
+      const { owner } = g.lands[p.pos]
+      if (owner === null) {
+        g.phase = { name: 'buy' }
+        return
+      }
+      if (owner === g.turn) {
+        note(g, `Mampir ke tanah sendiri di ${tile.name}.`)
+        return afterTile(g)
+      }
+      const rent = rentOf(g, p.pos)
+      if (owner === 'negara') return bill(`Sewa ${tile.name}`, 'Tanah ini sudah disita negara, jadi sewanya juga.', rent)
+      const host = g.players[owner]
+      if (host.jail > 0) {
+        return bill(`Sewa ${tile.name}`, `${host.name} sedang di Lapas, jadi uang sewanya disita negara.`, rent)
+      }
+      return bill(`Sewa ${tile.name}`, `Tanah ini milik ${host.name}. ${tile.blurb}`, rent, owner)
+    }
+    case 'takdir':
+    case 'musibah':
+      return draw(g, tile.kind)
+    case 'pengadilan':
+      g.phase = { name: 'court', die: null }
+      return
+    case 'pajak': {
+      const count = landsOf(g, g.turn).length
+      if (count === 0) {
+        note(g, 'Bebas pajak, karena memang tidak punya apa-apa.')
+        return afterTile(g)
+      }
+      return bill('Pajak tahunan', `Kamu punya ${count} tanah, masing-masing kena ${rupiah(RULES.taxPerLand)}.`, count * RULES.taxPerLand)
+    }
+    case 'pungli':
+      if (g.lands[BEKASI].owner === g.turn) {
+        note(g, 'Lolos pungli karena punya kenalan di Bekasi.')
+        return afterTile(g)
+      }
+      return bill('Pungli', '"Seikhlasnya, Bos." Lalu ia menyebutkan angkanya.', RULES.pungli)
+    case 'tilang':
+      return bill('Tilang', 'Lampu utama mati di siang bolong. Kameranya tidak pernah cuti.', RULES.tilang)
+    case 'start':
+      note(g, 'Tepat di petak Gajian.')
+      return afterTile(g)
+    case 'lapas':
+      note(g, 'Cuma menjenguk ke Lapas.')
+      return afterTile(g)
+    case 'warkop':
+      note(g, 'Ngopi di warkop. Gratis numpang Wi-Fi.')
+      return afterTile(g)
   }
+}
+
+function walk(g: Game, steps: number) {
+  if (steps === 0) return arrive(g)
+  g.phase = { name: 'moving', left: Math.abs(steps), dir: steps > 0 ? 1 : -1, first: true }
+}
+
+const byPrice = (a: number, b: number) => landAt(a).price - landAt(b).price
+
+function applyEffect(g: Game, effect: Effect, title: string) {
+  const p = current(g)
+  const mine = landsOf(g, g.turn).sort(byPrice)
+
+  if (effect.item) {
+    p[effect.item] += 1
+    note(g, `Menyimpan kartu ${effect.item === 'doa' ? 'Doa Ibu' : 'Orang Dalam'}.`)
+  }
+  if (effect.seize && mine.length > 0) {
+    const tile = effect.seize === 'termurah' ? mine[0] : mine[mine.length - 1]
+    toState(g, tile)
+    note(g, `${landAt(tile).name} disita negara.`)
+  }
+  if (effect.loseHouse) {
+    const tile = mine.filter((t) => g.lands[t].level > 0).pop()
+    if (tile !== undefined) {
+      g.lands[tile].level -= 1
+      note(g, `Satu bangunan di ${landAt(tile).name} hilang.`)
+    }
+  }
+  if (effect.freeHouse) {
+    const tile = mine.filter((t) => g.lands[t].level < 2).pop()
+    if (tile !== undefined) {
+      g.lands[tile].level += 1
+      note(g, `Dapat rumah gratis di ${landAt(tile).name}.`)
+    }
+  }
+  if (effect.toll && mine.length > 0) {
+    const tile = mine[0]
+    g.lands[tile] = { owner: null, level: 0, tol: true }
+    p.cash += landAt(tile).price
+    note(g, `${landAt(tile).name} jadi gerbang tol. Ganti rugi ${rupiah(landAt(tile).price)}.`)
+  }
+  if (effect.halfCash) {
+    const cut = round(p.cash / 2)
+    p.cash -= cut
+    g.negara += cut
+    note(g, `${rupiah(cut)} disita negara.`)
+  }
+  if (effect.jail) sendToJail(g)
+  if (effect.court) {
+    g.phase = { name: 'court', die: null }
+    return
+  }
+  if (effect.goTo !== undefined) return walk(g, (effect.goTo - p.pos + SIZE) % SIZE)
+  if (effect.steps !== undefined) return walk(g, effect.steps)
+
+  const { cash = 0, eachPlayer = 0, perLand = 0, perHouse = 0 } = effect
+  if (cash > 0) {
+    p.cash += cash
+    note(g, `${title}: terima ${rupiah(cash)}.`)
+  }
+  if (eachPlayer > 0) {
+    let total = 0
+    g.players.forEach((other, i) => {
+      if (i === g.turn || !other.alive) return
+      // Pemain lain menyumbang semampunya supaya tidak bangkrut di luar gilirannya.
+      const paid = Math.min(other.cash, eachPlayer)
+      other.cash -= paid
+      total += paid
+    })
+    p.cash += total
+    note(g, `${title}: terkumpul ${rupiah(total)} dari pemain lain.`)
+  }
+  if (eachPlayer < 0) {
+    const others = g.players.filter((x) => x.alive).length - 1
+    return charge(g, -eachPlayer * others, 'semua', title)
+  }
+  const due = Math.max(0, -cash) + perLand * mine.length + perHouse * houseCount(g, g.turn)
+  charge(g, due, 'negara', title)
+}
+
+function nextTurn(g: Game) {
+  let next = g.turn
+  do {
+    next += 1
+    if (next === g.players.length) {
+      next = 0
+      g.round += 1
+    }
+  } while (!g.players[next].alive)
+  g.turn = next
+  g.doubles = false
+  g.payday = false
+  if (g.maxRounds !== null && g.round > g.maxRounds) {
+    g.round = g.maxRounds
+    g.phase = { name: 'over' }
+    return
+  }
+  g.phase = { name: g.players[next].jail > 0 ? 'lapas' : 'roll' }
+}
+
+/** Jalankan satu aksi pada `g`. Mengembalikan false kalau aksinya tidak berlaku. */
+function run(g: Game, action: Action, rng: Rng): boolean {
+  const { phase } = g
+  const p = current(g)
+
+  switch (action.type) {
+    case 'roll': {
+      if (phase.name !== 'roll' && phase.name !== 'lapas') return false
+      g.dice = [rollDie(rng), rollDie(rng)]
+      const [a, b] = g.dice
+      if (phase.name === 'lapas') {
+        if (a !== b && p.jail < JAIL_TURNS) {
+          note(g, `Dadu ${a} dan ${b}, belum kembar. Tetap di Lapas.`)
+          p.jail += 1
+          g.phase = { name: 'end' }
+          return true
+        }
+        note(g, a === b ? 'Dadu kembar! Bebas dari Lapas.' : 'Masa tahanan habis. Bebas dari Lapas.')
+        p.jail = 0
+      } else {
+        g.doubles = a === b
+        note(g, `Dadu ${a} dan ${b}, jalan ${a + b} petak.`)
+      }
+      walk(g, a + b)
+      return true
+    }
+    case 'step': {
+      if (phase.name !== 'moving') return false
+      p.pos = (p.pos + phase.dir + SIZE) % SIZE
+      if (p.pos === 0 && phase.dir === 1) {
+        p.cash += RULES.salary
+        p.laps += 1
+        g.payday = true
+        note(g, `Gajian ${rupiah(RULES.salary)}.`)
+      }
+      if (phase.left > 1) g.phase = { ...phase, left: phase.left - 1, first: false }
+      else arrive(g)
+      return true
+    }
+    case 'bail':
+      if (phase.name !== 'lapas' || p.cash < RULES.bail) return false
+      p.cash -= RULES.bail
+      g.negara += RULES.bail
+      p.jail = 0
+      note(g, `Bayar ${rupiah(RULES.bail)} untuk keluar dari Lapas.`)
+      g.phase = { name: 'roll' }
+      return true
+    case 'useOrdal':
+      if (p.ordal < 1) return false
+      if (phase.name === 'lapas') {
+        p.jail = 0
+        g.phase = { name: 'roll' }
+        note(g, 'Telepon orang dalam. Pintu Lapas terbuka sendiri.')
+      } else if (phase.name === 'court' && phase.die === null) {
+        note(g, 'Telepon orang dalam. Berkas perkaranya mendadak hilang.')
+        afterTile(g)
+      } else return false
+      p.ordal -= 1
+      return true
+    case 'useDoa':
+      if (phase.name !== 'card' || phase.deck !== 'musibah' || phase.die !== null || p.doa < 1) return false
+      p.doa -= 1
+      note(g, `Doa Ibu menolak "${getCard('musibah', phase.id).title}".`)
+      afterTile(g)
+      return true
+    case 'build': {
+      if (phase.name !== 'build' || !canBuild(g, action.tile)) return false
+      const land = g.lands[action.tile]
+      p.cash -= buildCost(action.tile, land.level)
+      land.level += 1
+      if (land.level >= 2) phase.maxed.push(action.tile)
+      note(g, `Membangun ${land.level === MAX_LEVEL ? 'rumah gedong' : 'rumah subsidi'} di ${landAt(action.tile).name}.`)
+      return true
+    }
+    case 'doneBuild':
+      if (phase.name !== 'build') return false
+      resolveTile(g)
+      return true
+    case 'buy': {
+      if (phase.name !== 'buy') return false
+      const { price, name } = landAt(p.pos)
+      if (p.cash < price) return false
+      p.cash -= price
+      g.lands[p.pos].owner = g.turn
+      note(g, `Membeli ${name} seharga ${rupiah(price)}.`)
+      afterTile(g)
+      return true
+    }
+    case 'skip':
+      if (phase.name !== 'buy' && phase.name !== 'tol') return false
+      note(g, phase.name === 'buy' ? `Tidak jadi membeli ${landAt(p.pos).name}.` : 'Tidak jadi masuk tol.')
+      afterTile(g)
+      return true
+    case 'tol':
+      if (phase.name !== 'tol' || action.tile === p.pos || !isToll(g, action.tile)) return false
+      p.cash -= RULES.toll
+      g.negara += RULES.toll
+      p.pos = action.tile
+      note(g, `Lewat tol, keluar di ${BOARD[action.tile].name}.`)
+      afterTile(g)
+      return true
+    case 'cardRoll':
+      if (phase.name !== 'card' || cardOutcome(phase.deck, phase.id, phase.die)) return false
+      phase.die = rollDie(rng)
+      return true
+    case 'cardOk': {
+      if (phase.name !== 'card') return false
+      const outcome = cardOutcome(phase.deck, phase.id, phase.die)
+      if (!outcome) return false
+      applyEffect(g, outcome.effect, getCard(phase.deck, phase.id).title)
+      return true
+    }
+    case 'courtRoll':
+      if (phase.name !== 'court' || phase.die !== null) return false
+      phase.die = rollDie(rng)
+      return true
+    case 'courtOk': {
+      if (phase.name !== 'court' || phase.die === null) return false
+      const verdict = disasterLevel(phase.die)
+      if (verdict === 'ringan') {
+        p.cash += RULES.courtWin
+        note(g, `Menang sidang, dapat ganti rugi ${rupiah(RULES.courtWin)}.`)
+        afterTile(g)
+        return true
+      }
+      sendToJail(g)
+      if (verdict === 'brutal') applyEffect(g, { halfCash: true }, 'Sidang')
+      else charge(g, RULES.courtFine, 'negara', 'Denda sidang')
+      return true
+    }
+    case 'pay':
+      if (phase.name !== 'bill') return false
+      charge(g, phase.amount, phase.to, phase.title)
+      return true
+    case 'sell': {
+      if (phase.name !== 'debt' || g.lands[action.tile]?.owner !== g.turn) return false
+      const value = sellValue(g, action.tile)
+      p.cash += value
+      if (g.lands[action.tile].level > 0) g.lands[action.tile].level -= 1
+      else toState(g, action.tile)
+      note(g, `Menjual aset di ${landAt(action.tile).name}, dapat ${rupiah(value)}.`)
+      return true
+    }
+    case 'settle':
+      if (phase.name !== 'debt' || p.cash < phase.amount) return false
+      charge(g, phase.amount, phase.to, phase.title)
+      return true
+    case 'end':
+      if (phase.name !== 'end') return false
+      nextTurn(g)
+      return true
+  }
+}
+
+/** Satu-satunya pintu masuk perubahan. State lama tidak pernah diubah. */
+export function act(state: Game, action: Action, rng: Rng): Game {
+  const next = structuredClone(state)
+  deckRng = rng
+  return run(next, action, rng) ? next : state
 }

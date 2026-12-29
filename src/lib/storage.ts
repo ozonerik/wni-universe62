@@ -1,8 +1,9 @@
-import { EVENTS } from '../data/events'
-import type { GameState } from '../game/types'
+import { BOARD, PAWNS } from '../data/board'
+import type { Game } from '../game/types'
 
-const SAVE_KEY = 'wni-universe62:save'
+const SAVE_KEY = 'wni-universe62:papan'
 const MUTE_KEY = 'wni-universe62:mute'
+const FAST_KEY = 'wni-universe62:cepat'
 
 // localStorage bisa melempar error (mode privat, kuota penuh). Game tetap jalan tanpa simpanan.
 function read(key: string): string | null {
@@ -23,26 +24,28 @@ function write(key: string, value: string | null): boolean {
   }
 }
 
-export function loadGame(): GameState | null {
+export function loadGame(): Game | null {
   const raw = read(SAVE_KEY)
   if (!raw) return null
   try {
-    const state = JSON.parse(raw) as GameState
+    const game = JSON.parse(raw) as Game
     const valid =
-      state?.version === 1 &&
-      typeof state.name === 'string' &&
-      Number.isFinite(state.age) &&
-      Number.isFinite(state.stats?.uang) &&
-      Array.isArray(state.log) &&
-      EVENTS.some((event) => event.id === state.eventId)
-    return valid ? state : null
+      game?.version === 1 &&
+      Array.isArray(game.log) &&
+      typeof game.phase?.name === 'string' &&
+      game.turn < game.players.length &&
+      game.players.every((p) => p.pawn in PAWNS && Number.isFinite(p.cash) && p.pos in BOARD) &&
+      BOARD.every((tile, i) => tile.kind !== 'tanah' || game.lands[i] !== undefined)
+    return valid ? game : null
   } catch {
     return null
   }
 }
 
-export const saveGame = (state: GameState) => write(SAVE_KEY, JSON.stringify(state))
+export const saveGame = (game: Game) => write(SAVE_KEY, JSON.stringify(game))
 export const clearSave = () => write(SAVE_KEY, null)
 
 export const loadMuted = () => read(MUTE_KEY) === '1'
 export const saveMuted = (muted: boolean) => write(MUTE_KEY, muted ? '1' : '0')
+export const loadFast = () => read(FAST_KEY) === '1'
+export const saveFast = (fast: boolean) => write(FAST_KEY, fast ? '1' : '0')
