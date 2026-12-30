@@ -11,12 +11,19 @@ export function hasWebGL(): boolean {
   }
 }
 
-const query = () => matchMedia('(min-width: 64rem)')
-const subscribe = (changed: () => void) => {
-  const media = query()
-  media.addEventListener('change', changed)
-  return () => media.removeEventListener('change', changed)
-}
+/**
+ * `lebar`: panel mengambang di kiri dan kanan. `datar`: sama, tetapi ringkas untuk HP yang direbahkan.
+ * `tegak`: pemain di atas papan, dompet bisa dibuka. App menaruhnya di `data-layout` untuk index.css.
+ */
+export type Layout = 'lebar' | 'datar' | 'tegak'
 
-/** Layar cukup lebar untuk panel yang mengambang di kiri dan kanan. */
-export const useWide = () => useSyncExternalStore(subscribe, () => query().matches)
+const QUERIES = ['(orientation: landscape) and (max-height: 32rem) and (min-width: 30rem)', '(min-width: 64rem)']
+const matches = (query: string) => matchMedia(query).matches
+const subscribe = (changed: () => void) => {
+  const media = QUERIES.map((query) => matchMedia(query))
+  media.forEach((m) => m.addEventListener('change', changed))
+  return () => media.forEach((m) => m.removeEventListener('change', changed))
+}
+const layoutNow = (): Layout => (matches(QUERIES[0]) ? 'datar' : matches(QUERIES[1]) ? 'lebar' : 'tegak')
+
+export const useLayout = () => useSyncExternalStore(subscribe, layoutNow)

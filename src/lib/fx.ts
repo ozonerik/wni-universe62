@@ -1,4 +1,4 @@
-import type { Action, Game } from '../game/types'
+import type { Action, Game, PawnId } from '../game/types'
 import { BOARD, LAPAS } from '../data/board'
 import { isToll } from '../game/engine'
 
@@ -69,8 +69,10 @@ export function holdMs(kind: FxKind, fast: boolean): number {
 
 export const DICE_MS = 900
 export const diceMs = (fast: boolean) => (fast ? DICE_MS * 0.6 : DICE_MS)
-/** Jeda antar petak di papan 3D, sekaligus lama satu lompatan pion. */
-export const hopMs = (fast: boolean) => (fast ? 110 : 250)
+/** Watak berkendara: Abang Ojol ngebut, Pak RT santai, angkot Anak Kos sebentar-sebentar ngetem. */
+const PACE: Record<PawnId, number> = { ojol: 200, emak: 230, pakrt: 320, oren: 250, sultan: 220, anakkos: 320 }
+/** Jeda antar petak di papan 3D, sekaligus lama pion pindah satu petak. */
+export const hopMs = (fast: boolean, pawn: PawnId) => PACE[pawn] * (fast ? 0.45 : 1)
 
 export const calmMotion = () =>
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches

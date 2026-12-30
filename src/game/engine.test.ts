@@ -16,7 +16,7 @@ function seeded(seed: number): Rng {
   }
 }
 
-const PAWN_IDS = ['ojol', 'emak', 'pakrt', 'oren', 'anakkos'] as const
+const PAWN_IDS = ['ojol', 'emak', 'pakrt', 'oren', 'anakkos', 'sultan'] as const
 const seats = (n: number, bot = true): Seat[] =>
   PAWN_IDS.slice(0, n).map((pawn) => ({ name: '', pawn, bot }))
 
@@ -36,6 +36,17 @@ const walkAll = (g: Game) => {
 }
 
 describe('papan dan kartu', () => {
+  it('setiap kartu punya celetukan sendiri yang enak dibacakan', () => {
+    const lines = [...HOKI, ...APES].map((c) => c.voiceLine)
+    expect(new Set(lines.map((l) => l.toLowerCase())).size).toBe(HOKI.length + APES.length)
+    for (const line of lines) {
+      expect(line.length).toBeGreaterThan(20)
+      expect(line.length).toBeLessThanOrEqual(90)
+      // Angka dan singkatan rupiah sering salah dibaca mesin suara.
+      expect(line).not.toMatch(/\d|Rp|\bjt\b|\brb\b/)
+    }
+  })
+
   it('punya 40 petak, 24 tanah, dan empat tanah per pulau', () => {
     expect(BOARD).toHaveLength(40)
     for (const group of Object.keys(GROUPS)) {

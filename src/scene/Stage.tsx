@@ -5,21 +5,27 @@ import { ICONS } from '../components/Board'
 import { BOARD } from '../data/board'
 import type { Game, SpecialKind } from '../game/types'
 import type { Fx } from '../lib/fx'
+import type { Theme } from '../lib/themes'
+import type { Speech } from '../lib/voice'
+import type { Layout } from '../lib/webgl'
 import { Center } from './Center'
 import { Dice3D } from './Dice3D'
 import { Effects } from './Effects'
 import { Pawns } from './Pawns'
 import { Props } from './Props'
-import { Lights, Rig, view } from './Rig'
-import { Sea } from './Sea'
+import { Ground } from './Ground'
+import { Lights, Rig } from './Rig'
 import { loadFonts, type Icons } from './textures'
 import { Tiles } from './Tiles'
 
 const KINDS = Object.keys(ICONS) as SpecialKind[]
 
-/** Ruang yang ditempati panel di atas kanvas. Samakan dengan kelas `panggung` di index.css. */
-function insetsFor(width: number, wide: boolean) {
-  if (!wide) return { left: 6, right: 6, top: 10, bottom: 124 }
+type Shut = { kiri: boolean; kanan: boolean }
+
+/** Ruang yang ditempati panel di atas kanvas. Samakan dengan ukuran panel di index.css. */
+function insetsFor(width: number, layout: Layout, players: number, shut: Shut) {
+  if (layout === 'datar') return { left: shut.kiri ? 8 : 148, right: shut.kanan ? 8 : 196, top: shut.kanan ? 26 : 14, bottom: 10 }
+  if (layout === 'tegak') return { left: 6, right: 6, top: 100 + Math.ceil(players / 3) * 61, bottom: 136 }
   const [left, right] = width >= 1280 ? [272, 352] : [240, 304]
   return { left, right, top: 62, bottom: 146 }
 }
@@ -62,20 +68,33 @@ interface Props3D {
   game: Game
   fx: Fx | null
   fast: boolean
-  wide: boolean
+  speech: Speech | null
+  theme: Theme
+  /** Bertambah setiap tombol Reset Kamera ditekan. */
+  reset: number
+  layout: Layout
+  players: number
+  /** Panel yang sedang dilipat. */
+  shut: Shut
   onOpen: (tile: number) => void
   /** WebGL hilang di tengah jalan: pindah ke papan 2D. */
   onLost: () => void
 }
 
-export default function Stage({ game, fx, fast, wide, onOpen, onLost }: Props3D) {
+export default function Stage({ game, fx, fast, speech, theme, reset, layout, players, shut, onOpen, onLost }: Props3D) {
   const { icons, source } = useIcons()
   const [fonts, setFonts] = useState(0)
   const [hover, setHover] = useState<number | null>(null)
   const [sharp, setSharp] = useState(true)
   const [size, setSize] = useState({ width: 1000, height: 800 })
   const frame = useRef<HTMLDivElement>(null)
-  const insets = useMemo(() => insetsFor(size.width, wide), [size.width, wide])
+  const probe = useRef<HTMLDivElement>(null)
+  /** Notch dan bilah gestur: atas, kanan, bawah, kiri. */
+  const [safe, setSafe] = useState([0, 0, 0, 0])
+  const insets = useMemo(() => {
+    const { left, right, top, bottom } = insetsFor(size.width, layout, players, shut)
+    return { top: top + safe[0], right: right + safe[1], bottom: bottom + safe[2], left: left + safe[3] }
+  }, [size.width, layout, players, shut.kiri, shut.kanan, safe])
   const roll = game.log.find((l) => l.text.startsWith('Dadu'))?.id ?? 0
 
   useEffect(() => {
@@ -85,12 +104,21 @@ export default function Stage({ game, fx, fast, wide, onOpen, onLost }: Props3D)
       setSize({ width, height })
     })
     watcher.observe(frame.current!)
-    return () => watcher.disconnect()
+    const edges = new ResizeObserver(() => {
+      const css = getComputedStyle(probe.current!)
+      setSafe([css.paddingTop, css.paddingRight, css.paddingBottom, css.paddingLeft].map(parseFloat))
+    })
+    edges.observe(probe.current!, { box: 'border-box' })
+    return () => {
+      watcher.disconnect()
+      edges.disconnect()
+    }
   }, [])
 
   return (
     <div ref={frame} className="absolute inset-0">
       {source}
+      <div ref={probe} className="area-aman" aria-hidden />
       <Canvas
         flat
         shadows="percentage"
@@ -109,16 +137,16 @@ export default function Stage({ game, fx, fast, wide, onOpen, onLost }: Props3D)
         }}
       >
         <PerformanceMonitor onDecline={() => setSharp(false)} />
-        <color attach="background" args={['#0d5566']} />
-        <fog attach="fog" args={['#0d5566', 45, 130]} />
-        <Rig insets={insets} wide={wide} />
+        <color attach="background" args={[theme.base]} />
+        <fog attach="fog" args={[theme.base, 45, 125]} />
+        <Rig insets={insets} reset={reset} />
         <Lights />
-        <Sea />
+        <Ground theme={theme} />
         <Center icons={icons} fonts={fonts} />
         <Tiles game={game} icons={icons} small={size.width < 640} fonts={fonts} hover={hover} onOpen={onOpen} onHover={setHover} />
         <Props game={game} fx={fx} />
         <Dice3D dice={game.dice} roll={roll} fast={fast} />
-        <Pawns game={game} fx={fx} fast={fast} facing={view(size.width, size.height).turn} />
+        <Pawns game={game} fx={fx} fast={fast} speech={speech} />
         <Effects game={game} fx={fx} icons={icons} />
       </Canvas>
       {/* Kanvas tidak terbaca pembaca layar dan keyboard, jadi petaknya juga ada sebagai tombol. */}

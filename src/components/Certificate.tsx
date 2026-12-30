@@ -1,9 +1,9 @@
-import { X } from 'lucide-react'
 import { BOARD, GROUPS, RULES } from '../data/board'
 import { baseRent, buildCost, rentOf } from '../game/engine'
 import type { Game } from '../game/types'
 import { rupiah } from '../lib/format'
 import { ICONS } from './Board'
+import { Popup } from './Popup'
 
 const LEVEL_NAMES = ['Tanah kosong', '1 rumah subsidi', '2 rumah subsidi', 'Rumah gedong']
 
@@ -17,7 +17,7 @@ export function Certificate({ game, tile }: { game: Game; tile: number }) {
     const gate = BOARD.find((t) => t.kind === 'tol')!
     return (
       <div>
-        <p className="flex items-center gap-2 font-judul text-2xl font-bold">
+        <p className="flex items-center gap-2 pr-9 font-judul text-2xl font-bold">
           <Icon strokeWidth={2.5} aria-hidden /> {info.kind === 'tanah' ? `Tol ${info.name}` : info.name}
         </p>
         <p className="mt-2 text-sm sm:text-base">{info.kind === 'tanah' ? gate.blurb : info.blurb}</p>
@@ -28,7 +28,7 @@ export function Certificate({ game, tile }: { game: Game; tile: number }) {
   const owner = typeof land.owner === 'number' ? game.players[land.owner].name : null
   return (
     <div>
-      <div className="-mx-4 -mt-4 px-3 py-3 text-center" style={{ background: GROUPS[info.group].color }}>
+      <div className="-mx-4 -mt-4 px-11 py-3 text-center" style={{ background: GROUPS[info.group].color }}>
         <p className="text-xs font-bold text-tinta">Sertifikat tanah, {GROUPS[info.group].name}</p>
         <p className="font-judul text-2xl leading-tight font-bold text-tinta">{info.name}</p>
       </div>
@@ -58,11 +58,12 @@ export function Certificate({ game, tile }: { game: Game; tile: number }) {
 
 export function TileInfo({ game, tile, onClose }: { game: Game; tile: number; onClose: () => void }) {
   return (
-    <div className="kartu-tengah kartu-masuk bg-white" role="dialog" aria-label={BOARD[tile].name}>
+    <Popup
+      label={BOARD[tile].name}
+      onClose={onClose}
+      footer={<button type="button" autoFocus onClick={onClose} className="tombol min-h-11 flex-1 font-bold">Tutup</button>}
+    >
       <Certificate game={game} tile={tile} />
-      <button type="button" autoFocus onClick={onClose} className="tombol mt-3 flex min-h-11 w-full items-center justify-center gap-2 bg-white font-bold ">
-        <X size={18} strokeWidth={3} aria-hidden /> Tutup
-      </button>
-    </div>
+    </Popup>
   )
 }

@@ -68,6 +68,8 @@ interface CardBase {
   id: string
   title: string
   text: string
+  /** Celetukan pion saat kartu ini terbuka. Dibacakan dan ditulis di balon dialog. */
+  voiceLine: string
   /** Baru dikocok masuk setelah semua pemain menyelesaikan dua putaran papan. */
   late?: boolean
 }

@@ -61,7 +61,18 @@ function Mansion({ color }: { color: string }) {
   )
 }
 
-/** Bendera pemilik muncul saat tanah dibeli, rumah muncul saat dibangun. */
+/** Gubuk penanda tanah yang sudah dibeli tetapi belum dibangun. */
+function Hut({ color }: { color: string }) {
+  return (
+    <>
+      <mesh geometry={WALL} position-y={0.07} scale={[0.75, 0.7, 0.75]} castShadow><meshStandardMaterial color="#c89a5b" /></mesh>
+      <mesh geometry={ROOF} position-y={0.2} rotation-y={Math.PI / 4} scale={[0.9, 0.75, 0.9]} castShadow><meshStandardMaterial color="#8a6136" flatShading /></mesh>
+      <mesh position={[0, 0.05, 0.092]}><planeGeometry args={[0.06, 0.09]} /><meshStandardMaterial color={color} /></mesh>
+    </>
+  )
+}
+
+/** Bendera pemilik dan gubuk muncul saat tanah dibeli. Rumah menggantikan gubuknya saat dibangun. */
 function Estate({ level, color, facing }: { level: number; color: string; facing: number }) {
   return (
     <group rotation-y={facing} position-y={TOP}>
@@ -69,6 +80,7 @@ function Estate({ level, color, facing }: { level: number; color: string; facing
         <mesh position-y={0.24} castShadow><cylinderGeometry args={[0.018, 0.018, 0.48, 6]} /><meshStandardMaterial color="#fffaf0" /></mesh>
         <mesh position={[-0.12, 0.39, 0]} castShadow><boxGeometry args={[0.23, 0.16, 0.02]} /><meshStandardMaterial color={color} /></mesh>
       </Pop>
+      {level === 0 && <Pop key="gubuk" position={[0, 0, -0.55]}><Hut color={color} /></Pop>}
       {level === 3 ? (
         <Pop key="gedong" position={[0, 0, -0.55]}><Mansion color={color} /></Pop>
       ) : (

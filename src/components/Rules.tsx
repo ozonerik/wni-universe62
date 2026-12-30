@@ -12,18 +12,24 @@ const ITEMS = [
   ['Utang', 'Kalau uang kurang, jual rumah dan tanah ke negara dengan harga separuh. Tanah itu tidak bisa dibeli lagi.'],
 ]
 
+export function RulesList() {
+  return (
+    <dl className="mt-3 space-y-2.5 text-sm">
+      {ITEMS.map(([title, text]) => (
+        <div key={title}>
+          <dt className="font-bold">{title}</dt>
+          <dd>{text}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 export function Rules() {
   return (
     <details className="panel bg-white p-4">
       <summary className="cursor-pointer font-judul text-lg font-bold">Cara main</summary>
-      <dl className="mt-3 space-y-2.5 text-sm">
-        {ITEMS.map(([title, text]) => (
-          <div key={title}>
-            <dt className="font-bold">{title}</dt>
-            <dd>{text}</dd>
-          </div>
-        ))}
-      </dl>
+      <RulesList />
     </details>
   )
 }

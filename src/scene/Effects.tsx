@@ -378,7 +378,8 @@ export function Effects({ game, fx, icons }: { game: Game; fx: Fx | null; icons:
     const { players } = latest.current
     const mates = players.map((p, i) => ({ ...p, i })).filter((p) => p.alive && p.pos === fx.tile)
     const index = Math.max(0, mates.findIndex((p) => p.i === fx.player))
-    const spot = standing(fx.tile, index, Math.max(1, mates.length))
+    const { x, z } = standing(fx.tile, index, Math.max(1, mates.length))
+    const spot: Spot = [x, z]
     setRunning((list) => [...list.slice(-3), { fx, spot }])
     setTimeout(() => setRunning((list) => list.filter((item) => item.fx.id !== fx.id)), fx.ms + 60)
   }, [fx])

@@ -1,168 +1,22 @@
-import { useFrame } from '@react-three/fiber'
-import { useLayoutEffect, useRef } from 'react'
-import { DoubleSide, Vector3, type Group } from 'three'
+import { useFrame, useThree } from '@react-three/fiber'
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { CanvasTexture, Object3D, Vector3, type Group, type InstancedMesh, type Mesh } from 'three'
 import type { Game, PawnId } from '../game/types'
 import { hopMs, type Fx } from '../lib/fx'
-import { standing, TOP } from './layout'
+import type { Speech } from '../lib/voice'
+import { heading, standing, TOP } from './layout'
 import { CALM, clamp01, easeInOut, span } from './motion'
+import { PAINT } from './parts'
+import { rigOf } from './pion'
 
-/** Lebih pekat dari warna panel supaya pion menonjol di atas petak. */
+/** Warna bendera dan atap rumah tiap pemain. */
 export const PAWN_COLOR: Record<PawnId, string> = {
   ojol: '#1fae5a',
   emak: '#ee3f7d',
   pakrt: '#24459c',
   oren: '#ff8423',
-  anakkos: '#8059dd',
+  anakkos: '#22a9a2',
   sultan: '#e9b51c',
-}
-
-const SKIN = '#e9b48a'
-const INK = '#0c2f3a'
-
-type Vec = [number, number, number]
-
-function Ball({ at, r, color, scale }: { at: Vec; r: number; color: string; scale?: Vec }) {
-  return (
-    <mesh position={at} scale={scale} castShadow>
-      <sphereGeometry args={[r, 20, 14]} />
-      <meshStandardMaterial color={color} roughness={0.55} />
-    </mesh>
-  )
-}
-
-function Box({ at, size, color, turn }: { at: Vec; size: Vec; color: string; turn?: Vec }) {
-  return (
-    <mesh position={at} rotation={turn} castShadow>
-      <boxGeometry args={size} />
-      <meshStandardMaterial color={color} roughness={0.6} />
-    </mesh>
-  )
-}
-
-const Eyes = ({ y = 0.68, z = 0.165 }) => (
-  <>
-    <Ball at={[-0.065, y, z]} r={0.024} color={INK} />
-    <Ball at={[0.065, y, z]} r={0.024} color={INK} />
-  </>
-)
-
-/** Topi setengah bola. */
-function Dome({ y, r, color }: { y: number; r: number; color: string }) {
-  return (
-    <mesh position-y={y} castShadow>
-      <sphereGeometry args={[r, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-      <meshStandardMaterial color={color} roughness={0.35} side={DoubleSide} />
-    </mesh>
-  )
-}
-
-function Head({ id }: { id: PawnId }) {
-  const color = PAWN_COLOR[id]
-  switch (id) {
-    case 'ojol':
-      return (
-        <>
-          <Ball at={[0, 0.66, 0]} r={0.18} color={SKIN} />
-          <Eyes />
-          <Dome y={0.69} r={0.215} color="#17914a" />
-          <Box at={[0, 0.7, 0.2]} size={[0.26, 0.03, 0.12]} color="#0f6d36" />
-          <Box at={[0, 0.86, 0.02]} size={[0.05, 0.1, 0.24]} color="#ffffff" />
-        </>
-      )
-    case 'emak':
-      return (
-        <>
-          <Ball at={[0, 0.66, -0.02]} r={0.215} color={color} />
-          <mesh position={[0, 0.46, 0]} castShadow>
-            <coneGeometry args={[0.24, 0.26, 20]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          <Ball at={[0, 0.66, 0.075]} r={0.15} color={SKIN} />
-          <Box at={[-0.07, 0.69, 0.215]} size={[0.1, 0.07, 0.03]} color={INK} />
-          <Box at={[0.07, 0.69, 0.215]} size={[0.1, 0.07, 0.03]} color={INK} />
-        </>
-      )
-    case 'pakrt':
-      return (
-        <>
-          <Ball at={[0, 0.66, 0]} r={0.18} color={SKIN} />
-          <Eyes />
-          <Box at={[0, 0.605, 0.175]} size={[0.13, 0.03, 0.03]} color={INK} />
-          <mesh position-y={0.81} castShadow>
-            <cylinderGeometry args={[0.15, 0.175, 0.15, 20]} />
-            <meshStandardMaterial color="#171c26" roughness={0.9} />
-          </mesh>
-        </>
-      )
-    case 'oren':
-      return (
-        <>
-          <Ball at={[0, 0.66, 0]} r={0.2} color={color} scale={[1.08, 0.95, 1]} />
-          <Eyes y={0.69} z={0.185} />
-          <Ball at={[0, 0.63, 0.19]} r={0.035} color="#ffd9c2" />
-          {[-1, 1].map((side) => (
-            <mesh key={side} position={[side * 0.125, 0.85, 0]} rotation-z={side * -0.25} castShadow>
-              <coneGeometry args={[0.075, 0.16, 4]} />
-              <meshStandardMaterial color={color} flatShading />
-            </mesh>
-          ))}
-          <Box at={[0, 0.84, 0.06]} size={[0.03, 0.03, 0.14]} color="#b85a10" />
-          <mesh position={[0, 0.24, -0.22]} rotation-x={-0.7} castShadow>
-            <cylinderGeometry args={[0.03, 0.04, 0.34, 8]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-        </>
-      )
-    case 'anakkos':
-      return (
-        <>
-          <Ball at={[0, 0.66, 0]} r={0.18} color={SKIN} />
-          <Eyes />
-          <Dome y={0.7} r={0.2} color="#4a2f1b" />
-          {[[-0.1, 0.86, 0.06], [0.06, 0.9, 0.03], [0.13, 0.82, -0.05]].map((at, i) => (
-            <Ball key={i} at={at as Vec} r={0.075} color="#4a2f1b" />
-          ))}
-        </>
-      )
-    case 'sultan':
-      return (
-        <>
-          <Ball at={[0, 0.66, 0]} r={0.18} color={SKIN} />
-          <Box at={[0, 0.69, 0.175]} size={[0.24, 0.06, 0.03]} color={INK} />
-          <mesh position-y={0.84} castShadow>
-            <cylinderGeometry args={[0.17, 0.15, 0.1, 8, 1, true]} />
-            <meshStandardMaterial color="#ffd02e" metalness={0.2} roughness={0.3} side={DoubleSide} />
-          </mesh>
-          {Array.from({ length: 5 }, (_, i) => (
-            <mesh key={i} position={[Math.sin(i * 1.257) * 0.16, 0.92, Math.cos(i * 1.257) * 0.16]}>
-              <coneGeometry args={[0.04, 0.1, 6]} />
-              <meshStandardMaterial color="#ffd02e" roughness={0.3} />
-            </mesh>
-          ))}
-        </>
-      )
-  }
-}
-
-function Figure({ id }: { id: PawnId }) {
-  const color = PAWN_COLOR[id]
-  return (
-    <>
-      <mesh position-y={0.05} castShadow>
-        <cylinderGeometry args={[0.22, 0.25, 0.1, 24]} />
-        <meshStandardMaterial color={color} roughness={0.45} />
-      </mesh>
-      <mesh position-y={0.3} castShadow>
-        <cylinderGeometry args={[0.11, 0.19, 0.42, 20]} />
-        <meshStandardMaterial color={color} roughness={0.45} />
-      </mesh>
-      <mesh position-y={0.115}>
-        <torusGeometry args={[0.2, 0.018, 8, 24]} />
-        <meshStandardMaterial color="#ffffff" />
-      </mesh>
-      <Head id={id} />
-    </>
-  )
 }
 
 /** Jeruji Lapas: jatuh dari atas saat masuk, naik lagi saat bebas. */
@@ -198,14 +52,14 @@ function Cage({ closed }: { closed: boolean }) {
   return (
     <group ref={ref} visible={false}>
       {Array.from({ length: 10 }, (_, i) => (
-        <mesh key={i} position={[Math.sin(i * 0.6283) * 0.31, 0.53, Math.cos(i * 0.6283) * 0.31]} castShadow>
-          <cylinderGeometry args={[0.02, 0.02, 1.06, 6]} />
+        <mesh key={i} position={[Math.sin(i * 0.6283) * 0.56, 0.6, Math.cos(i * 0.6283) * 0.56]} castShadow>
+          <cylinderGeometry args={[0.022, 0.022, 1.2, 6]} />
           <meshStandardMaterial color="#5d6c75" metalness={0.5} roughness={0.4} />
         </mesh>
       ))}
-      {[0.03, 1.06].map((y) => (
+      {[0.03, 1.2].map((y) => (
         <mesh key={y} position-y={y} rotation-x={Math.PI / 2} castShadow>
-          <torusGeometry args={[0.31, 0.035, 8, 24]} />
+          <torusGeometry args={[0.56, 0.035, 8, 32]} />
           <meshStandardMaterial color="#44525a" metalness={0.5} roughness={0.4} />
         </mesh>
       ))}
@@ -213,94 +67,376 @@ function Cage({ closed }: { closed: boolean }) {
   )
 }
 
-function Pawn({ id, x, z, jailed, active, ms, joy, facing }: {
+const spot = new Vector3()
+/**
+ * Balon dialog sebagai elemen HTML di atas kanvas. Sengaja tidak memakai `Html` dari drei:
+ * root React di dalamnya bisa error saat balonnya hilang bersamaan dengan pembaruan lain.
+ */
+function Bubble({ text, y }: { text: string; y: number }) {
+  const anchor = useRef<Group>(null)
+  const box = useRef<HTMLDivElement | null>(null)
+  const canvas = useThree((s) => s.gl.domElement)
+
+  useLayoutEffect(() => {
+    const el = document.createElement('div')
+    el.className = 'balon-wadah'
+    el.style.visibility = 'hidden'
+    const balloon = document.createElement('p')
+    balloon.className = 'balon'
+    balloon.textContent = text
+    el.append(balloon)
+    canvas.parentElement?.append(el)
+    box.current = el
+    return () => el.remove()
+  }, [canvas, text])
+
+  useFrame(({ camera, size }) => {
+    if (!anchor.current || !box.current) return
+    spot.setFromMatrixPosition(anchor.current.matrixWorld).project(camera)
+    // Ditahan di dalam kanvas supaya tidak terpotong di tepi layar HP.
+    const left = Math.min(size.width - 112, Math.max(112, ((spot.x + 1) / 2) * size.width))
+    const top = Math.max(96, ((1 - spot.y) / 2) * size.height)
+    box.current.style.transform = `translate(${left}px, ${top}px)`
+    box.current.style.visibility = 'visible'
+  })
+
+  return <group ref={anchor} position-y={y} />
+}
+
+const TRAIL = 14
+const puff = new Object3D()
+
+/** Asap knalpot atau jejak awan jet. Gumpalannya tinggal di tempat keluarnya, bukan ikut pion. */
+function Trail({ source, moving, jet }: { source: RefObject<Object3D | null>; moving: RefObject<boolean>; jet: boolean }) {
+  const mesh = useRef<InstancedMesh>(null)
+  const puffs = useMemo(() => Array.from({ length: TRAIL }, () => ({ at: new Vector3(), born: -Infinity })), [])
+  const next = useRef({ slot: 0, at: 0 })
+  const life = jet ? 900 : 620
+  useFrame(() => {
+    if (!mesh.current || !source.current) return
+    const now = performance.now()
+    if (moving.current && now > next.current.at) {
+      const { slot } = next.current
+      source.current.getWorldPosition(puffs[slot].at)
+      puffs[slot].born = now
+      next.current = { slot: (slot + 1) % TRAIL, at: now + (jet ? 55 : 45) }
+    }
+    puffs.forEach(({ at, born }, i) => {
+      const t = clamp01((now - born) / life)
+      puff.position.copy(at)
+      puff.position.y += t * (jet ? 0.05 : 0.22)
+      puff.scale.setScalar(t >= 1 ? 0 : Math.sin(Math.sqrt(t) * Math.PI) * (jet ? 1.1 : 0.9 + t * 0.6))
+      puff.updateMatrix()
+      mesh.current!.setMatrixAt(i, puff.matrix)
+    })
+    mesh.current.instanceMatrix.needsUpdate = true
+  })
+  return (
+    <instancedMesh ref={mesh} args={[undefined, undefined, TRAIL]} frustumCulled={false}>
+      <icosahedronGeometry args={[0.085, 1]} />
+      <meshBasicMaterial color={jet ? '#fff6d8' : '#ffffff'} transparent opacity={jet ? 0.75 : 0.5} depthWrite={false} />
+    </instancedMesh>
+  )
+}
+
+/** Pendar lampu sein: bulatan terang dengan sinar pendek, digambar sekali. */
+let glow: CanvasTexture | null = null
+function glowTexture() {
+  if (glow) return glow
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const pen = canvas.getContext('2d')!
+  const fade = pen.createRadialGradient(32, 32, 2, 32, 32, 32)
+  fade.addColorStop(0, 'rgba(255,236,150,1)')
+  fade.addColorStop(0.3, 'rgba(255,196,40,0.75)')
+  fade.addColorStop(1, 'rgba(255,170,0,0)')
+  pen.fillStyle = fade
+  pen.fillRect(0, 0, 64, 64)
+  pen.translate(32, 32)
+  for (let i = 0; i < 8; i++) {
+    pen.rotate(Math.PI / 4)
+    pen.fillRect(-1.5, 14, 3, 16)
+  }
+  return (glow = new CanvasTexture(canvas))
+}
+
+/** Sudut paha dan betis supaya telapak kaki tepat di pedal, dengan lutut ke depan. */
+function bend(dy: number, dz: number, thigh: number, shin: number) {
+  const far = Math.min(thigh + shin - 0.001, Math.hypot(dy, dz))
+  const aim = Math.atan2(-dz, -dy)
+  const hip = aim - Math.acos((thigh * thigh + far * far - shin * shin) / (2 * thigh * far))
+  const ky = -Math.cos(hip) * thigh
+  const kz = -Math.sin(hip) * thigh
+  return { hip, knee: Math.atan2(-(dz - kz), -(dy - ky)) - hip }
+}
+
+const quarter = Math.PI / 2
+const turnBetween = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
+/** Dua kali berhenti sebentar di setiap petak, seperti angkot mencari penumpang. */
+const stopAndGo = (t: number) => t - Math.sin(t * Math.PI * 4) / (Math.PI * 4)
+
+interface Act {
+  kind: 'girang' | 'apes'
+  id: number
+}
+
+function Pawn({ id, x, z, scale, yaw, jailed, active, moving, ms, act, speech }: {
   id: PawnId
   x: number
   z: number
+  scale: number
+  /** Arah hadap di petak sekarang. */
+  yaw: number
   jailed: boolean
   active: boolean
+  /** Masih ada langkah tersisa, jadi jetnya jangan mendarat dulu. */
+  moving: boolean
   ms: number
-  /** Nomor kejadian gajian terakhir pion ini, atau 0. */
-  joy: number
-  facing: number
+  act: Act | null
+  speech: string | null
 }) {
+  const rig = useMemo(() => rigOf(id), [id])
   const root = useRef<Group>(null)
-  const figure = useRef<Group>(null)
-  const trip = useRef<{ from: Vector3; start: number; ms: number; high: number } | null>(null)
-  const cheer = useRef(0)
+  const body = useRef<Group>(null)
+  const wheels = useRef<(Mesh | null)[]>([])
+  const bar = useRef<Mesh>(null)
+  const figure = useRef<Mesh>(null)
+  const rest = useRef<Mesh>(null)
+  const tail = useRef<Mesh>(null)
+  const legs = useRef<(Mesh | null)[]>([])
+  const thighs = useRef<(Group | null)[]>([])
+  const shins = useRef<(Mesh | null)[]>([])
+  const crank = useRef<Mesh>(null)
+  const ride = useRef<Group>(null)
+  const signal = useRef<Group>(null)
+  const exhaust = useRef<Group>(null)
+  const rolling = useRef(false)
+  const trip = useRef<{ from: Vector3; start: number; ms: number; far: number; yaw: number | null } | null>(null)
+  const placed = useRef(false)
+  const state = useRef({ yaw, lean: 0, high: 0, spin: 0, aboard: 0, scale })
+  const show = useRef<{ kind: Act['kind']; start: number } | null>(null)
 
   useLayoutEffect(() => {
     const at = root.current!.position
-    if (at.lengthSq() === 0 || CALM) {
+    if (!placed.current || CALM) {
+      placed.current = true
       at.set(x, TOP, z)
       return
     }
     const far = Math.hypot(at.x - x, at.z - z)
-    // Bergeser memberi tempat, melompat ke petak sebelah, atau melayang jauh lewat tol dan Lapas.
+    if (far < 0.001) return
     trip.current = {
       from: at.clone(),
       start: performance.now(),
-      ms: far < 0.7 ? 160 : far < 2.4 ? ms * 0.94 : jailed ? 420 : 620,
-      high: far < 0.7 ? 0 : far < 2.4 ? 0.55 : 2.2,
+      ms: far < 0.75 ? 180 : far < 2.4 ? ms : jailed ? 420 : 620,
+      far,
+      // Selama melangkah, hadapnya lurus searah petak yang dilewati. Di sudut baru berbelok setelah sampai.
+      yaw: far < 0.75 || far > 2.4 ? null : Math.round(Math.atan2(x - at.x, z - at.z) / quarter) * quarter,
     }
   }, [x, z, ms, jailed])
 
   useLayoutEffect(() => {
-    if (joy > 0) cheer.current = performance.now()
-  }, [joy])
+    // Kartunya terbang dulu, baru pionnya bereaksi.
+    if (act && !CALM) show.current = { kind: act.kind, start: performance.now() + (act.kind === 'apes' ? 500 : 250) }
+  }, [act?.id, act?.kind])
 
-  useFrame(() => {
-    const now = performance.now()
+  useFrame((_, delta) => {
     const at = root.current
-    const body = figure.current
-    if (!at || !body) return
-    let squash = 1
+    const b = body.current
+    if (!at || !b) return
+    const now = performance.now()
+    const dt = Math.min(delta, 0.1)
+    const s = state.current
+    const before = { x: at.position.x, z: at.position.z }
+
+    let lift = 0
+    let nod = 0
+    const aim = trip.current?.yaw ?? yaw
     if (trip.current) {
-      const { from, start, ms: length, high } = trip.current
+      const { from, start, ms: length, far } = trip.current
       const t = clamp01((now - start) / length)
-      const k = easeInOut(t)
-      at.position.set(from.x + (x - from.x) * k, TOP + high * 4 * t * (1 - t), from.z + (z - from.z) * k)
-      if (high > 0) squash = 1 + Math.sin(t * Math.PI) * 0.12
+      const jump = far > 2.4
+      const shuffle = far < 0.75
+      const hops = id === 'oren' && !shuffle
+      const k = jump || shuffle || hops ? easeInOut(t) : id === 'anakkos' ? stopAndGo(t) : t
+      at.position.x = from.x + (x - from.x) * k
+      at.position.z = from.z + (z - from.z) * k
+      if (jump) lift = 2.2 * 4 * t * (1 - t)
+      else if (hops) lift = 0.5 * 4 * t * (1 - t)
+      if (id === 'anakkos' && !jump && !shuffle) nod = Math.sin(t * Math.PI * 4) * 0.07
       if (t === 1) trip.current = null
     }
-    const party = CALM ? 1 : span(now - cheer.current, 0, 900)
-    const jump = party < 1 ? Math.abs(Math.sin(party * Math.PI * 2)) * 0.6 * (1 - party * 0.5) : 0
-    const idle = active && !CALM && !trip.current && !jailed ? Math.abs(Math.sin(now / 420)) * 0.05 : 0
-    body.position.y = jump + idle
-    body.rotation.y = facing + (party < 1 ? party * Math.PI * 2 : 0)
-    body.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash)).multiplyScalar(1.15)
+    const going = moving || trip.current !== null
+    rolling.current = going && !CALM
+
+    // Belok halus ke arah jalan. Kendaraan roda dua miring ke dalam tikungan.
+    const turn = turnBetween(s.yaw, aim) * (CALM ? 1 : 1 - Math.exp(-dt * 11))
+    s.yaw += turn
+    const tilt = id === 'pakrt' ? 0.012 : id === 'anakkos' ? 0.04 : id === 'sultan' ? 0.13 : 0.1
+    s.lean += (Math.max(-0.5, Math.min(0.5, (-turn / Math.max(dt, 0.001)) * tilt)) - s.lean) * (1 - Math.exp(-dt * 14))
+    s.scale += (scale - s.scale) * (CALM ? 1 : 1 - Math.exp(-dt * 12))
+
+    // Jet naik selama masih berjalan, lalu mendarat pelan.
+    if (id === 'sultan') s.high += ((going && !jailed ? 0.55 : 0) - s.high) * (CALM ? 1 : 1 - Math.exp(-dt * (going ? 7 : 5)))
+
+    const { kind, start } = show.current ?? { kind: null, start: 0 }
+    const stage = kind ? (now - start) / (kind === 'apes' ? 1500 : 1000) : 1
+    let jump = 0
+    let twirl = 0
+    let fall = 0
+    let shake = 0
+    if (kind && stage >= 0 && stage < 1) {
+      if (kind === 'girang') {
+        jump = Math.abs(Math.sin(stage * Math.PI * 2)) * (stage < 0.5 ? 1.1 : 0.45)
+        twirl = easeInOut(clamp01(stage * 2)) * Math.PI * 2
+      } else {
+        shake = Math.sin(now / 16) * 0.05 * (1 - span(stage, 0.3, 0.45))
+        fall = easeInOut(span(stage, 0.25, 0.42)) - easeInOut(span(stage, 0.78, 1))
+      }
+    } else if (kind && stage >= 1) show.current = null
+
+    const purr = CALM ? 0 : id === 'ojol' || id === 'emak' ? Math.abs(Math.sin(now / 42)) * 0.004 : 0
+    const breath = CALM ? 0 : Math.sin(now / 520 + x) * 0.012
+    at.rotation.y = s.yaw + twirl
+    at.scale.setScalar(s.scale)
+    // Jet melayang dengan ayunan pelan.
+    const sway = CALM ? 0 : s.high * Math.sin(now / 260) * 0.05
+    b.position.set(shake, lift + jump + s.high + sway + purr + fall * 0.12, 0)
+    b.rotation.set(nod - (id === 'sultan' && going ? 0.1 : 0), 0, s.lean + shake + fall * 1.35)
+    b.scale.set(1, 1 + breath, 1)
+
+    const moved = Math.hypot(at.position.x - before.x, at.position.z - before.z)
+    const tyre = rig.wheels ?? rig.ride?.wheels
+    if (tyre) s.spin += moved / tyre.r
+    wheels.current.forEach((w) => w && (w.rotation.x = s.spin))
+    if (rig.ride && rig.at && figure.current && ride.current) {
+      // Selama perjalanan, Sultan berdiri di atas jetnya dan Anak Kos muncul dari atap angkot.
+      s.aboard += ((going && !jailed ? 1 : 0) - s.aboard) * (CALM ? 1 : 1 - Math.exp(-dt * 10))
+      const { seat, at: beside } = rig.ride
+      const k = s.aboard
+      figure.current.position.set(rig.at[0] + (seat[0] - rig.at[0]) * k, seat[1] * k + Math.sin(k * Math.PI) * 0.12, rig.at[2] + (seat[2] - rig.at[2]) * k)
+      ride.current.position.set(beside[0] * (1 - k), 0, beside[2] * (1 - k))
+    }
+    if (rig.pedal) {
+      const { hip, hub, r, thigh, shin } = rig.pedal
+      const angle = s.spin * 0.55 + 0.6
+      if (crank.current) crank.current.rotation.x = angle
+      thighs.current.forEach((leg, i) => {
+        const a = angle + i * Math.PI
+        const pose = bend(hub[1] + Math.cos(a) * r + 0.012 - hip[1], hub[2] + Math.sin(a) * r - hip[2], thigh, shin)
+        if (leg) leg.rotation.x = pose.hip
+        const lower = shins.current[i]
+        if (lower) lower.rotation.x = pose.knee
+      })
+    }
+    if (rig.rest && figure.current && rest.current) {
+      // Berjalan dengan empat kaki, duduk manis saat berhenti.
+      figure.current.visible = going
+      rest.current.visible = !going
+      legs.current.forEach((leg, i) => {
+        if (!leg) return
+        leg.visible = going
+        leg.rotation.x = CALM ? 0 : Math.sin(now / 48) * (i < 2 ? -0.75 : 0.75)
+      })
+    }
+    if (bar.current && !CALM) {
+      bar.current.rotation.y = id === 'emak' ? Math.sin(now / (going ? 75 : 700)) * 0.05 - s.lean * 0.4 : -s.lean * 0.4
+    }
+    if (tail.current && rig.tail) {
+      const { at: walk, rest: sit } = rig.tail
+      const swing = CALM ? 0 : Math.sin(now / (going ? 70 : 380)) * (going ? 0.6 : 0.35)
+      const [px, py, pz] = going ? walk : sit.at
+      tail.current.position.set(px, py, pz)
+      tail.current.rotation.set(0, going ? 0 : sit.turn[1], swing)
+    }
+    // Sein Emak menyala terus, ke mana pun beloknya.
+    if (signal.current) signal.current.visible = CALM || Math.sin(now / 105) > 0
   })
 
   return (
-    <group ref={root}>
-      {active && (
-        <mesh rotation-x={-Math.PI / 2} position-y={0.012}>
-          <ringGeometry args={[0.28, 0.35, 32]} />
-          <meshBasicMaterial color="#ffffff" />
-        </mesh>
-      )}
-      <group ref={figure} scale={1.15}><Figure id={id} /></group>
-      <Cage closed={jailed} />
-    </group>
+    <>
+      <group ref={root}>
+        {active && (
+          <mesh rotation-x={-Math.PI / 2} position-y={0.012}>
+            <ringGeometry args={[0.52, 0.58, 40]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+        )}
+        <group ref={body}>
+          <mesh ref={figure} geometry={rig.body} material={PAINT} position={rig.at} castShadow />
+          {rig.rest && <mesh ref={rest} geometry={rig.rest} material={PAINT} castShadow />}
+          {rig.legs?.at.map((at, i) => (
+            <mesh key={i} ref={(el) => { legs.current[i] = el }} visible={false} geometry={rig.legs!.geometry} material={PAINT} position={at} castShadow />
+          ))}
+          {rig.wheels?.at.map((at, i) => (
+            <mesh key={i} ref={(el) => { wheels.current[i] = el }} geometry={rig.wheels!.geometry} material={PAINT} position={at} castShadow />
+          ))}
+          {rig.bar && <mesh ref={bar} geometry={rig.bar.geometry} material={PAINT} position={rig.bar.at} castShadow />}
+          {rig.pedal && (
+            <>
+              <mesh ref={crank} geometry={rig.pedal.crank} material={PAINT} position={rig.pedal.hub} />
+              {[1, -1].map((side, i) => (
+                <group key={side} ref={(el) => { thighs.current[i] = el }} position={[rig.pedal!.hip[0] * side, rig.pedal!.hip[1], rig.pedal!.hip[2]]}>
+                  <mesh geometry={rig.pedal!.upper} material={PAINT} castShadow />
+                  <mesh ref={(el) => { shins.current[i] = el }} geometry={rig.pedal!.lower} material={PAINT} position-y={-rig.pedal!.thigh} castShadow />
+                </group>
+              ))}
+            </>
+          )}
+          {rig.tail && <mesh ref={tail} geometry={rig.tail.geometry} material={PAINT} position={rig.tail.at} castShadow />}
+          {rig.ride && (
+            <group ref={ride} position={rig.ride.at}>
+              <mesh geometry={rig.ride.body} material={PAINT} castShadow />
+              {rig.ride.wheels?.at.map((at, i) => (
+                <mesh key={i} ref={(el) => { wheels.current[i] = el }} geometry={rig.ride!.wheels!.geometry} material={PAINT} position={at} />
+              ))}
+            </group>
+          )}
+          {rig.signal && (
+            <group position={rig.signal}>
+              <mesh>
+                <sphereGeometry args={[0.024, 12, 8]} />
+                <meshBasicMaterial color="#ffb300" />
+              </mesh>
+              <group ref={signal}>
+                <mesh scale={1.15}>
+                  <sphereGeometry args={[0.024, 12, 8]} />
+                  <meshBasicMaterial color="#ffe98a" toneMapped={false} />
+                </mesh>
+                <sprite scale={0.3}>
+                  <spriteMaterial map={glowTexture()} depthWrite={false} toneMapped={false} />
+                </sprite>
+              </group>
+            </group>
+          )}
+          {rig.exhaust && <group ref={exhaust} position={rig.exhaust} />}
+        </group>
+        <Cage closed={jailed} />
+        {speech && <Bubble text={speech} y={rig.tall + 0.3} />}
+      </group>
+      {rig.exhaust && (id === 'ojol' || id === 'sultan') && <Trail source={exhaust} moving={rolling} jet={id === 'sultan'} />}
+    </>
   )
 }
 
-export function Pawns({ game, fx, fast, facing }: { game: Game; fx: Fx | null; fast: boolean; facing: number }) {
+export function Pawns({ game, fx, fast, speech }: { game: Game; fx: Fx | null; fast: boolean; speech: Speech | null }) {
   const alive = game.players.map((p, i) => ({ ...p, i })).filter((p) => p.alive)
   return alive.map((p) => {
     const mates = alive.filter((o) => o.pos === p.pos)
-    const [x, z] = standing(p.pos, mates.findIndex((o) => o.i === p.i), mates.length)
+    const kind = fx?.kind === 'gajian' || fx?.kind === 'hoki' ? 'girang' : fx?.kind === 'apes' ? 'apes' : null
+    const turn = p.i === game.turn && game.phase.name !== 'over'
     return (
       <Pawn
         key={p.i}
         id={p.pawn}
-        x={x}
-        z={z}
+        {...standing(p.pos, mates.findIndex((o) => o.i === p.i), mates.length)}
+        yaw={heading(p.pos)}
         jailed={p.jail > 0}
-        active={p.i === game.turn && game.phase.name !== 'over'}
-        ms={hopMs(fast)}
-        joy={fx?.kind === 'gajian' && fx.player === p.i ? fx.id : 0}
-        facing={facing}
+        active={turn}
+        moving={turn && game.phase.name === 'moving' && !game.phase.first}
+        ms={hopMs(fast, p.pawn)}
+        act={fx && kind && fx.player === p.i ? { kind, id: fx.id } : null}
+        speech={speech?.player === p.i ? speech.text : null}
       />
     )
   })

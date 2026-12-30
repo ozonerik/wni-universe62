@@ -1,8 +1,9 @@
 import { OrbitControls } from '@react-three/drei'
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
-import { PerspectiveCamera, Vector3, type DirectionalLight, type HemisphereLight, type PointLight } from 'three'
-import { focus, mood } from './motion'
+import { MathUtils, PerspectiveCamera, Spherical, Vector3, type DirectionalLight, type HemisphereLight, type PointLight } from 'three'
+import { CALM, easeInOut, focus, mood } from './motion'
 
 export interface Insets {
   left: number
@@ -15,7 +16,11 @@ const HALF = 6.2
 const CORNERS = [-HALF, HALF].flatMap((x) =>
   [-HALF, HALF].flatMap((z) => [new Vector3(x, -0.4, z), new Vector3(x, 0.7, z)]),
 )
-const TARGET = new Vector3(0, 0, 0)
+const CENTER = new Vector3(0, 0, 0)
+/** Sejauh ini papan boleh digeser dari tengah. */
+const ROAM = 6
+const UP = new Vector3(0, 1, 0)
+const RESET_MS = 750
 const point = new Vector3()
 
 /** Sudut pandang awal: isometrik di layar lebar, lebih dari atas di HP supaya papannya besar. */
@@ -24,7 +29,7 @@ export const view = (width: number, height: number) =>
 
 function bounds(camera: PerspectiveCamera, turn: number, tilt: number, distance: number, w: number, h: number) {
   camera.position.setFromSphericalCoords(distance, tilt, turn)
-  camera.lookAt(TARGET)
+  camera.lookAt(CENTER)
   camera.updateMatrixWorld()
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity]
   for (const corner of CORNERS) {
@@ -40,10 +45,13 @@ function bounds(camera: PerspectiveCamera, turn: number, tilt: number, distance:
 }
 
 /** Menempatkan kamera supaya seluruh papan pas di area yang tidak tertutup panel. */
-export function Rig({ insets, wide }: { insets: Insets; wide: boolean }) {
+export function Rig({ insets, reset }: { insets: Insets; reset: number }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera
   const gl = useThree((s) => s.gl)
   const events = useThree((s) => s.events)
+  const controls = useThree((s) => s.controls) as unknown as OrbitControlsImpl | null
+  const flight = useRef<{ start: number; from: Spherical; target: Vector3 } | null>(null)
+  const lastReset = useRef(reset)
   const { width, height } = useThree((s) => s.size)
   const [reach, setReach] = useState(30)
   const offset = useRef({ x: 0, y: 0 })
@@ -55,6 +63,7 @@ export function Rig({ insets, wide }: { insets: Insets; wide: boolean }) {
     const freeW = Math.max(120, width - left - right)
     const freeH = Math.max(120, height - top - bottom)
     camera.clearViewOffset()
+    controls?.target.set(0, 0, 0)
     camera.aspect = width / height
     camera.updateProjectionMatrix()
     let [near, far] = [10, 110]
@@ -72,14 +81,95 @@ export function Rig({ insets, wide }: { insets: Insets; wide: boolean }) {
     focus.x = (cx / width) * 2 - 1
     focus.y = 1 - (cy / height) * 2
     setReach(far)
-  }, [camera, width, height, left, right, top, bottom, turn, tilt])
+  }, [camera, width, height, left, right, top, bottom, turn, tilt, controls])
 
-  // Geser naik-turun tetap menggulir halaman di HP; geser samping memutar papan.
+  // Dua jari yang dipuntir ikut memutar papan. Cubit dan geser sudah ditangani OrbitControls.
   useEffect(() => {
-    // OrbitControls memasang `touch-action: none` di elemen pembungkus kanvas, bukan di kanvasnya.
-    const target = (events.connected ?? gl.domElement) as HTMLElement
-    if (!wide) target.style.touchAction = 'pan-y'
-  }, [gl, events, wide, reach])
+    const el = (events.connected ?? gl.domElement) as HTMLElement
+    el.style.touchAction = 'none'
+    if (!controls) return
+    const fingers = new Map<number, { x: number; y: number }>()
+    let last: number | null = null
+    const angle = () => {
+      const [a, b] = [...fingers.values()]
+      return Math.atan2(b.y - a.y, b.x - a.x)
+    }
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      last = fingers.size === 2 ? angle() : null
+    }
+    const move = (e: PointerEvent) => {
+      if (!fingers.has(e.pointerId)) return
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (fingers.size !== 2 || last === null) return
+      const now = angle()
+      const twist = Math.atan2(Math.sin(now - last), Math.cos(now - last))
+      last = now
+      camera.position.sub(controls.target).applyAxisAngle(UP, twist).add(controls.target)
+    }
+    const up = (e: PointerEvent) => {
+      fingers.delete(e.pointerId)
+      last = null
+    }
+    el.addEventListener('pointerdown', down)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+  }, [gl, events, controls, camera])
+
+  // Papan tidak bisa digeser sampai hilang dari layar.
+  useEffect(() => {
+    if (!controls) return
+    const keep = () => {
+      const { target } = controls
+      const far = Math.hypot(target.x, target.z)
+      const shift = new Vector3(far > ROAM ? target.x * (ROAM / far - 1) : 0, -target.y, far > ROAM ? target.z * (ROAM / far - 1) : 0)
+      if (shift.lengthSq() < 1e-8) return
+      target.add(shift)
+      camera.position.add(shift)
+    }
+    const stop = () => {
+      flight.current = null
+    }
+    controls.addEventListener('change', keep)
+    controls.addEventListener('start', stop)
+    return () => {
+      controls.removeEventListener('change', keep)
+      controls.removeEventListener('start', stop)
+    }
+  }, [controls, camera])
+
+  useEffect(() => {
+    if (lastReset.current === reset || !controls) return
+    lastReset.current = reset
+    const from = new Spherical().setFromVector3(camera.position.clone().sub(controls.target))
+    // Lewat arah putar yang paling dekat.
+    from.theta = turn + MathUtils.euclideanModulo(from.theta - turn + Math.PI, Math.PI * 2) - Math.PI
+    flight.current = { start: performance.now(), from, target: controls.target.clone() }
+  }, [reset, controls, camera, turn])
+
+  useFrame(() => {
+    if (!flight.current || !controls) return
+    const { start, from, target } = flight.current
+    const t = CALM ? 1 : Math.min(1, (performance.now() - start) / RESET_MS)
+    const k = easeInOut(t)
+    controls.target.copy(target).multiplyScalar(1 - k)
+    camera.position
+      .setFromSphericalCoords(
+        MathUtils.lerp(from.radius, reach, k),
+        MathUtils.lerp(from.phi, tilt, k),
+        MathUtils.lerp(from.theta, turn, k),
+      )
+      .add(controls.target)
+    if (t === 1) flight.current = null
+  })
 
   useFrame(() => {
     if (mood.shake <= 0 && !shaken.current) return
@@ -99,16 +189,14 @@ export function Rig({ insets, wide }: { insets: Insets; wide: boolean }) {
   return (
     <OrbitControls
       makeDefault
-      target={TARGET}
-      enablePan={false}
+      enablePan
+      screenSpacePanning={false}
       enableDamping
-      // Di HP kemiringannya dikunci supaya menggulir halaman tidak ikut merebahkan papan.
-      minAzimuthAngle={turn - (wide ? 0.7 : 0.6)}
-      maxAzimuthAngle={turn + (wide ? 0.7 : 0.1)}
-      minPolarAngle={wide ? 0.25 : tilt}
-      maxPolarAngle={wide ? 1.1 : tilt}
-      minDistance={reach * 0.45}
-      maxDistance={reach * 1.15}
+      dampingFactor={0.09}
+      minPolarAngle={0.12}
+      maxPolarAngle={1.38}
+      minDistance={reach * 0.3}
+      maxDistance={reach * 1.4}
     />
   )
 }

@@ -60,7 +60,7 @@ export function Wallet({ game, onOpen }: { game: Game; onOpen: (tile: number) =>
     <section className="panel bg-white p-4">
       <h2 className="flex items-baseline justify-between gap-2 font-judul text-lg font-bold">
         <span className="truncate">Dompet {p.name}</span>
-        <span className="tabular-nums">{rupiah(p.cash)}</span>
+        <span className="shrink-0 tabular-nums">{rupiah(p.cash)}</span>
       </h2>
       <div className="mt-3"><Notes amount={p.cash} /></div>
 

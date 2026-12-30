@@ -40,21 +40,37 @@ function place(i: number): Place {
 
 export const PLACES = Array.from({ length: 40 }, (_, i) => place(i))
 
-/** Geseran supaya pion di petak yang sama tidak bertumpuk. */
-const OFFSETS = [
-  [[0, 0]],
-  [[-1, 0], [1, 0]],
-  [[-1, -0.7], [1, -0.7], [0, 0.8]],
-  [[-1, -0.9], [1, -0.9], [-1, 0.9], [1, 0.9]],
-  [[-1.1, -1], [1.1, -1], [0, 0], [-1.1, 1], [1.1, 1]],
-]
+/** Arah jalan di tiap sisi papan, dan arah ke luar papan yang tegak lurus dengannya. */
+const AHEAD = [[-1, 0], [0, -1], [1, 0], [0, 1]]
+const OUT = [[0, 1], [-1, 0], [0, -1], [1, 0]]
 
-/** Pion berdiri di sisi luar petak supaya nama kota dan rumahnya tetap kelihatan. */
-export function standing(tile: number, index: number, count: number): [number, number] {
+/** Putaran tokoh supaya menghadap petak berikutnya. */
+export const heading = (tile: number) => {
+  const [x, z] = AHEAD[Math.floor(tile / 10)]
+  return Math.atan2(x, z)
+}
+
+/**
+ * Tempat parkir pion. Sampai tiga pion berjajar di jalurnya sendiri; lebih dari itu
+ * dua baris dengan ukuran lebih kecil. Sisi dalam petak dikosongkan untuk rumah.
+ */
+export function standing(tile: number, index: number, count: number): { x: number; z: number; scale: number } {
   const p = PLACES[tile]
-  const [dx, dz] = OFFSETS[count - 1][index]
-  const out = p.corner ? 0.1 : 0.28
-  return [p.x - p.inX * out + dx * 0.24, p.z - p.inZ * out + dz * 0.24]
+  const side = Math.floor(tile / 10)
+  const [ax, az] = AHEAD[side]
+  const [ox, oz] = OUT[side]
+  const columns = count > 3 ? 2 : 1
+  const lanes = Math.ceil(count / columns)
+  // Petak sudut lebih luas, jadi jaraknya bisa lebih longgar.
+  const corner = tile % 10 === 0
+  const gap = lanes === 2 ? 0.52 : corner ? 0.46 : 0.4
+  const out = (corner ? 0.2 : 0.17) + (Math.floor(index / columns) - (lanes - 1) / 2) * gap
+  const along = columns === 1 ? 0 : (index % 2 ? -1 : 1) * (corner ? 0.33 : 0.25)
+  return {
+    x: p.x + ox * out + ax * along,
+    z: p.z + oz * out + az * along,
+    scale: columns === 2 ? (corner ? 0.7 : 0.6) : count === 1 ? 1.08 : count === 2 ? 0.9 : 0.76,
+  }
 }
 
 /** Letak tumpukan kartu dan dadu di tengah papan. */

@@ -1,3 +1,6 @@
+import { duckForEffect } from './bgm'
+import { asleep } from './native'
+
 /** Efek suara sintetis dengan Web Audio API, tanpa file audio. */
 type Note = {
   freq: number
@@ -41,6 +44,16 @@ const SOUNDS = {
   ],
   // Pion melangkah: satu ketukan pendek per petak.
   step: [{ freq: 760, at: 0, length: 0.045, type: 'triangle' }],
+  // Bunyi jalan tiap pion, satu kali per petak.
+  ojol: [{ freq: 105, at: 0, length: 0.2, type: 'sawtooth', slideTo: 165, gain: 0.45 }],
+  emak: [{ freq: 125, at: 0, length: 0.2, type: 'sawtooth', slideTo: 175, gain: 0.35 }, { freq: 1250, at: 0.02, length: 0.03, type: 'square', gain: 0.35 }],
+  pakrt: [{ freq: 520, at: 0, length: 0.04, type: 'triangle', gain: 0.5 }, { freq: 480, at: 0.14, length: 0.04, type: 'triangle', gain: 0.4 }],
+  oren: [{ freq: 420, at: 0, length: 0.1, type: 'triangle', slideTo: 820, gain: 0.8 }],
+  sultan: [{ freq: 900, at: 0, length: 0.28, noise: true, gain: 0.55 }],
+  anakkos: [{ freq: 90, at: 0, length: 0.12, type: 'sawtooth', slideTo: 130, gain: 0.45 }, { freq: 95, at: 0.16, length: 0.12, type: 'sawtooth', slideTo: 125, gain: 0.4 }],
+  // Bel becak dan klakson angkot saat mulai jalan.
+  bel: [0, 0.13, 0.34, 0.47].map((at): Note => ({ freq: 2350, at, length: 0.22, type: 'triangle', gain: 0.7 })),
+  klakson: [{ freq: 392, at: 0, length: 0.11, type: 'square', gain: 0.55 }, { freq: 392, at: 0.17, length: 0.2, type: 'square', gain: 0.55 }],
   card: [{ freq: 300, at: 0, length: 0.14, type: 'triangle', slideTo: 900 }],
   cash: [
     { freq: 1320, at: 0, length: 0.06, type: 'square' },
@@ -88,18 +101,24 @@ const SOUNDS = {
     { freq: 2637, at: 0.18, length: 0.5, type: 'triangle', gain: 1.2 },
     { freq: 3136, at: 0.2, length: 0.45, type: 'triangle', gain: 0.8 },
   ],
+  // Pembuka celetukan kartu: cha-ching untuk Hoki, trombon turun untuk Apes.
   hoki: [
-    { freq: 1500, at: 0, length: 0.2, noise: true, gain: 0.5 },
-    ...[784, 988, 1175, 1568].map((freq, i): Note => ({ freq, at: 0.25 + i * 0.09, length: 0.22, type: 'triangle' })),
+    { freq: 3200, at: 0, length: 0.07, noise: true, gain: 1 },
+    { freq: 2093, at: 0.08, length: 0.1, type: 'square', gain: 0.5 },
+    { freq: 2637, at: 0.16, length: 0.42, type: 'triangle', gain: 1 },
+    ...[784, 988, 1175].map((freq, i): Note => ({ freq, at: 0.2 + i * 0.08, length: 0.2, type: 'triangle' })),
   ],
   apes: [
-    { freq: 1100, at: 0, length: 0.2, noise: true, gain: 0.5 },
-    { freq: 311, at: 0.3, length: 0.3, type: 'triangle' },
-    { freq: 220, at: 0.55, length: 0.45, type: 'triangle', slideTo: 150 },
+    { freq: 294, at: 0, length: 0.17, type: 'sawtooth', slideTo: 285, gain: 0.7 },
+    { freq: 277, at: 0.18, length: 0.17, type: 'sawtooth', slideTo: 268, gain: 0.7 },
+    { freq: 262, at: 0.36, length: 0.42, type: 'sawtooth', slideTo: 165, gain: 0.8 },
   ],
 } satisfies Record<string, Note[]>
 
 export type SoundName = keyof typeof SOUNDS
+
+/** Efek penting: musik latar mengecil selama bunyinya. */
+const LOUD = new Set<SoundName>(['tol', 'lapas', 'sidang', 'gajian', 'pungli', 'tilang', 'pajak', 'warkop', 'hoki', 'apes', 'over'])
 
 const VOLUME = 0.12
 let context: AudioContext | null = null
@@ -120,7 +139,7 @@ function noiseBuffer(ctx: AudioContext): AudioBuffer {
  * `pace` di bawah 1 memadatkan jarak antar nada untuk mode cepat.
  */
 export function playSound(name: SoundName, pace = 1) {
-  if (typeof AudioContext === 'undefined') return
+  if (typeof AudioContext === 'undefined' || asleep()) return
   context ??= new AudioContext()
   // Selain 'suspended', Safari di iOS memakai 'interrupted' setelah pindah aplikasi atau telepon.
   if (context.state !== 'running') context.resume().catch(() => {})
@@ -130,6 +149,7 @@ export function playSound(name: SoundName, pace = 1) {
   }
 
   const notes: Note[] = SOUNDS[name]
+  if (LOUD.has(name)) duckForEffect(Math.max(...notes.map(({ at, length }) => at * pace + length)) * 1000)
   for (const { freq, at, length, type = 'sine', slideTo, noise, gain: level = 1 } of notes) {
     const start = context.currentTime + at * pace
     const end = start + length

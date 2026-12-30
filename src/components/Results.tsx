@@ -3,13 +3,26 @@ import { ranking, wealth } from '../game/engine'
 import type { Game } from '../game/types'
 import { rupiah } from '../lib/format'
 import { Pawn } from './Pawn'
+import { Popup } from './Popup'
 
-export function Results({ game, onRestart }: { game: Game; onRestart: () => void }) {
+export function Results({ game, active, onRestart, onClose }: { game: Game; active: boolean; onRestart: () => void; onClose: () => void }) {
   const order = ranking(game)
   const winner = game.players[order[0]]
   return (
-    <div className="kartu-tengah kartu-masuk bg-white" role="dialog" aria-label="Hasil akhir">
-      <div className="flex items-center gap-3">
+    <Popup
+      label="Hasil akhir"
+      active={active}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onRestart} className="tombol tombol-utama flex min-h-11 flex-1 items-center justify-center gap-2 font-bold">
+            <RotateCcw size={18} strokeWidth={3} aria-hidden /> Main lagi
+          </button>
+          <button type="button" onClick={onClose} className="tombol min-h-11 flex-1 font-bold">Tutup</button>
+        </>
+      }
+    >
+      <div className="flex items-center gap-3 pr-9">
         <Pawn id={winner.pawn} className="h-16 shrink-0" />
         <div>
           <p className="text-sm font-bold">WNI paling tahan banting</p>
@@ -31,9 +44,6 @@ export function Results({ game, onRestart }: { game: Game; onRestart: () => void
           <span className="tabular-nums">{rupiah(game.negara)}</span>
         </li>
       </ol>
-      <button type="button" onClick={onRestart} className="tombol sticky bottom-0 mt-3 flex min-h-11 w-full items-center justify-center gap-2 tombol-utama font-bold">
-        <RotateCcw size={18} strokeWidth={3} aria-hidden /> Main lagi
-      </button>
-    </div>
+    </Popup>
   )
 }
